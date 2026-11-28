@@ -15,7 +15,7 @@ from aireuskadi_db.models import AppUser
 
 # Lower case letters, digits, "_", "." and "-": a name that Grafana and a URL keep as it is.
 USERNAME = re.compile(r"[a-z0-9_.-]{3,40}")
-MIN_PASSWORD = 5
+MIN_PASSWORD = 6
 # bcrypt reads at most 72 bytes of a password and refuses a longer one.
 MAX_PASSWORD_BYTES = 72
 
@@ -23,6 +23,15 @@ MAX_PASSWORD_BYTES = 72
 def clean_username(name: str) -> str:
     """The name as it is kept: without spaces around it and in lower case."""
     return name.strip().lower()
+
+
+def good_password(password: str) -> bool:
+    """At least MIN_PASSWORD characters, one of them special (not a letter, a digit or a space:
+    "-", "_", "!", "?", "@"...), and no more than bcrypt reads. A password that was made before this
+    rule still logs in: the rule is checked only when an account is made."""
+    special = any(not c.isalnum() and not c.isspace() for c in password)
+    fits = len(password.encode()) <= MAX_PASSWORD_BYTES
+    return len(password) >= MIN_PASSWORD and special and fits
 
 
 def hash_password(password: str) -> str:
@@ -48,10 +57,11 @@ class Accounts:
         username = clean_username(username)
         if not USERNAME.fullmatch(username):
             raise ValueError("The name must have 3 to 40 letters, digits, '_', '.' or '-'")
-        if len(password) < MIN_PASSWORD:
-            raise ValueError(f"The password must have at least {MIN_PASSWORD} characters")
-        if len(password.encode()) > MAX_PASSWORD_BYTES:
-            raise ValueError(f"The password must have at most {MAX_PASSWORD_BYTES} bytes")
+        if not good_password(password):
+            raise ValueError(
+                f"The password must have {MIN_PASSWORD} characters or more (at most"
+                f" {MAX_PASSWORD_BYTES} bytes), one of them special such as - _ ! ? @"
+            )
         if self.find_by_name(username):
             raise ValueError(f"There is already an account called {username}")
         user = AppUser(username=username, hashed_password=hash_password(password))
@@ -66,16 +76,15 @@ class Accounts:
         return user
 
     def sign_up(self, username: str, password: str) -> AppUser | None:
-        """A new account from the sign-up page of the site, or None if it cannot be made (the name is
-        taken or breaks the rules, the password is too short or too long). One answer for all of
-        them: the page must not say which names exist.
+        """A new account from the sign-up page of the site, or None if it cannot be made (the name
+        is taken or breaks the rules, or the password breaks the ones of good_password). One answer
+        for all of them: the page must not say which names exist.
 
         Only the name and the password are written: the role of the auth service may insert those
         two columns and nothing else, so `is_admin` takes its default, false. An admin is made with
         `aireuskadi-admin promote` (or by another admin)."""
         username = clean_username(username)
-        too_long = len(password.encode()) > MAX_PASSWORD_BYTES
-        if not USERNAME.fullmatch(username) or len(password) < MIN_PASSWORD or too_long:
+        if not USERNAME.fullmatch(username) or not good_password(password):
             return None
         # Written by hand: the model would add `is_admin = false` itself, and that column is not
         # granted to the role of the auth service.

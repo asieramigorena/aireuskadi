@@ -117,7 +117,7 @@ def test_the_services_that_mount_a_file_that_changed_are_created_again(vm):
 
     _, docker, calls = update(vm)
 
-    assert "git diff --name-only aaa bbb -- observability tunnel" in calls
+    assert "git diff --name-only aaa bbb -- observability" in calls
     # Only the ones that are running (grafana here): naming a stopped one would start it.
     assert docker[-2] == f"{compose(vm)} up -d --force-recreate --no-deps grafana"
 

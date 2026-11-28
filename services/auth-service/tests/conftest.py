@@ -5,7 +5,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from aireuskadi_db.accounts import USERNAME
+from aireuskadi_db.accounts import USERNAME, good_password
 from auth_service.main import create_app
 from auth_service.session import COOKIE, create_access_token
 from fastapi.testclient import TestClient
@@ -34,9 +34,12 @@ class FakeAccounts:
         return user
 
     def sign_up(self, username, password):
-        """Like Accounts.sign_up: None when the name is taken or breaks the rules."""
+        """Like Accounts.sign_up: None when the name is taken or breaks the rules, or the password
+        breaks good_password."""
         username = username.strip().lower()
-        if len(password) < 5 or not USERNAME.fullmatch(username) or self.find_by_name(username):
+        if not good_password(password) or not USERNAME.fullmatch(username):
+            return None
+        if self.find_by_name(username):
             return None
         return self.add(username, password)
 

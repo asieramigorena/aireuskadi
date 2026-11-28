@@ -4,20 +4,14 @@ Skipped unless DATABASE_URL points to a database whose user can create roles (th
 The tests connect as the role itself and try things; the role is dropped afterwards.
 """
 
-import os
-
 import pytest
-from aireuskadi_db import SCHEMA, Base, create_reader_role, migrate
+from aireuskadi_db import SCHEMA, Base, create_reader_role
 from aireuskadi_db.accounts import Accounts
 from aireuskadi_db.roles import create_auth_role
 from aireuskadi_db.schema import main
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import sessionmaker
-
-URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="DATABASE_URL is not set")
 
 USER = "t_reader_test"
 AUTH = "t_auth_test"
@@ -25,22 +19,19 @@ PASSWORD = "first-Pa55_word"
 
 
 @pytest.fixture
-def owner():
-    engine = create_engine(URL)
-    migrate(engine)
+def owner(engine):
     yield engine
     with engine.begin() as conn:
         for role in (USER, AUTH):
             if conn.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}):
                 conn.execute(text(f"DROP OWNED BY {role}"))  # takes its privileges away first
                 conn.execute(text(f"DROP ROLE {role}"))
-    engine.dispose()
 
 
 @pytest.fixture
 def reader(owner):
     create_reader_role(owner, USER, PASSWORD)
-    engine = reader_engine(PASSWORD)
+    engine = connect_as(owner, USER, PASSWORD)
     # The role has to be able to log in: otherwise a test that expects an error would pass
     # because the connection itself fails.
     with engine.connect():
@@ -49,15 +40,16 @@ def reader(owner):
     engine.dispose()
 
 
-def reader_engine(password):
-    return create_engine(make_url(URL).set(username=USER, password=password))
+def connect_as(owner, user, password):
+    """An engine on the same database as the owner's, logged in as another role."""
+    return create_engine(owner.url.set(username=user, password=password))
 
 
 def test_it_can_read_what_the_services_read(reader):
     tables = [
         "pollutant", "who_guideline", "facility", "facility_emission", "municipality",
         "district", "territory", "station", "measurement", "inventory_emission",
-        "activity_sector", "unit_indicator",
+        "activity_sector", "unit_indicator", "source_update",
     ]  # fmt: skip
     with reader.connect() as conn:
         for table in tables:
@@ -113,7 +105,7 @@ def test_running_it_again_changes_the_password_and_keeps_everything_else(owner, 
     # The old password is not tried: a refused login is a FATAL of PostgreSQL that no setting of a
     # database or a role silences, and it would show up as an error of the application. A role has
     # one password, so if the new one logs in the old one is gone.
-    with reader_engine("second-Pa55_word").connect() as conn:
+    with connect_as(owner, USER, "second-Pa55_word").connect() as conn:
         conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.pollutant"))
         assert conn.scalar(text("SHOW statement_timeout")) == "5s"
 
@@ -129,7 +121,7 @@ def test_the_command_creates_the_role_when_the_environment_has_its_credentials(
 
     main()
 
-    with reader_engine(PASSWORD).connect() as conn:
+    with connect_as(owner, USER, PASSWORD).connect() as conn:
         conn.execute(text(f"SELECT count(*) FROM {SCHEMA}.pollutant"))
     output = capsys.readouterr().out
     assert USER in output
@@ -158,7 +150,7 @@ def test_the_command_refuses_half_of_the_credentials_instead_of_guessing(
 @pytest.fixture
 def auth_role(owner):
     create_auth_role(owner, AUTH, PASSWORD)
-    engine = create_engine(make_url(URL).set(username=AUTH, password=PASSWORD))
+    engine = connect_as(owner, AUTH, PASSWORD)
     yield engine
     engine.dispose()
 
@@ -169,7 +161,9 @@ def test_the_auth_service_reads_the_accounts_signs_people_up_and_changes_only_is
     with owner.begin() as conn:
         conn.execute(text("DELETE FROM auth.app_user WHERE username IN ('user1', 'user2')"))
     # A sign-up: the name and the password only. The account is never an admin.
-    user = Accounts(sessionmaker(auth_role, expire_on_commit=False)).sign_up("user1", "a" * 12)
+    user = Accounts(sessionmaker(auth_role, expire_on_commit=False)).sign_up(
+        "user1", "a-long-password-1"
+    )
     assert user is not None and user.is_admin is False
     with auth_role.begin() as conn:
         conn.execute(text("SELECT username, hashed_password, is_admin FROM auth.app_user"))
@@ -198,7 +192,7 @@ def test_the_command_creates_the_role_of_the_auth_service_too(owner, monkeypatch
 
     main()
 
-    engine = create_engine(make_url(URL).set(username=AUTH, password=PASSWORD))
+    engine = connect_as(owner, AUTH, PASSWORD)
     with engine.connect() as conn:
         conn.execute(text("SELECT count(*) FROM auth.app_user"))
     engine.dispose()

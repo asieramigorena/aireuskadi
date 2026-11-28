@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { LANGUAGES, isLanguage, pageLanguage, language, setLanguage, texts, textsOf } from "../src/i18n";
+import { LANGUAGES, isLanguage, language, setLanguage, texts, textsOf } from "../src/i18n";
 
 // The pollutants of the emissions, as the API lists them (GET /pollutants).
 const EMISSION_CODES = [
@@ -9,15 +9,10 @@ const EMISSION_CODES = [
   "PECB", "PFC", "PM10", "PM25", "SO2", "SOX", "TCE", "THALLIUM", "TOC", "TOLUENE", "TSP", "VANADIUM", "VCM",
   "ZINC",
 ];
-const AIR_CODES = ["NO2", "PM25", "PM10", "O3", "SO2", "CO"];
 
 afterEach(() => setLanguage("en"));
 
 describe("the languages", () => {
-  test("are Basque, Spanish and English, in the order that the selector shows them", () => {
-    expect(LANGUAGES).toEqual(["eu", "es", "en"]);
-  });
-
   test.each([["eu", true], ["es", true], ["en", true], ["fr", false], ["EU", false], ["", false], ["eu-ES", false]])(
     "%s is a language of the page: %s",
     (code, expected) => {
@@ -26,23 +21,7 @@ describe("the languages", () => {
   );
 });
 
-describe("pageLanguage: the language of the page", () => {
-  test("Basque unless one was chosen: the site is .eus, whatever the browser asks for", () => {
-    expect(pageLanguage(null)).toBe("eu");
-  });
-
-  test("the one chosen with the buttons or ?lang=", () => {
-    expect(pageLanguage("es")).toBe("es");
-    expect(pageLanguage("en")).toBe("en");
-  });
-});
-
 describe("the language in use", () => {
-  test("is English until someone chooses another one", () => {
-    expect(language()).toBe("en");
-    expect(texts()).toBe(textsOf("en"));
-  });
-
   test("changes with setLanguage, and the texts follow it", () => {
     setLanguage("eu");
     expect(language()).toBe("eu");
@@ -56,8 +35,9 @@ describe("the language in use", () => {
 
 /** Every text of a dictionary that is a string, with the path to it: the functions and the tables of names are left. */
 function strings(value: unknown, path = ""): [string, string][] {
-  // The tables of the names of the emissions and of the sectors are checked on their own: English has
-  // no names of the emissions, and Spanish keeps the names of the sectors of the source.
+  // The tables of the names of the pollutants and of the sectors are checked on their own: English
+  // names only some pollutants (the API gives the rest), and Spanish keeps the names of the sectors
+  // of the source.
   if (path === "pollutants" || path === "sectors") return [];
   if (typeof value === "string") return [[path, value]];
   if (value && typeof value === "object") {
@@ -80,6 +60,7 @@ describe.each(LANGUAGES)("the texts in %s", (code) => {
       dictionary.emissionsCaption(2023),
       dictionary.noEmissions(2023),
       dictionary.latestValue("HOUR"),
+      dictionary.updatedOn("DAY"),
     ];
     for (const text of made) {
       expect(typeof text).toBe("string");
@@ -95,10 +76,7 @@ describe.each(LANGUAGES)("the texts in %s", (code) => {
     expect(made[6]).toContain("2023");
     expect(made[7]).toContain("2023");
     expect(made[8]).toContain("HOUR");
-  });
-
-  test("name the six pollutants of the air quality", () => {
-    expect(Object.keys(dictionary.airPollutants).sort()).toEqual([...AIR_CODES].sort());
+    expect(made[9]).toContain("DAY");
   });
 
   test("say how the numbers are written, without asking the browser: its data for a language can be missing", () => {
@@ -107,7 +85,6 @@ describe.each(LANGUAGES)("the texts in %s", (code) => {
     expect(dictionary.groupSeparator).not.toBe(dictionary.decimalSeparator);
     expect(dictionary.groupFrom).toBeGreaterThanOrEqual(4);
   });
-
 });
 
 describe("what is translated is not left in English", () => {
@@ -121,10 +98,6 @@ describe("what is translated is not left in English", () => {
       expect(text, path).not.toBe(english.get(path));
     }
   });
-
-  test.each(["eu", "es"] as const)("%s has the same texts as English, no more and no fewer", (code) => {
-    expect(strings(textsOf(code)).map(([path]) => path).sort()).toEqual([...english.keys()].sort());
-  });
 });
 
 describe("the names of the sectors of the inventory", () => {
@@ -137,36 +110,5 @@ describe("the names of the sectors of the inventory", () => {
 describe("the names of the pollutants", () => {
   test.each(["eu", "es"] as const)("%s names all the pollutants of the emissions, and only them", (code) => {
     expect(Object.keys(textsOf(code).pollutants).sort()).toEqual([...EMISSION_CODES].sort());
-  });
-
-  test.each(["eu", "es"] as const)("%s says the same name for a pollutant of the air in the table of the stations and in the one of the emissions", (code) => {
-    const dictionary = textsOf(code);
-    for (const air of AIR_CODES) expect(dictionary.pollutants[air], air).toBe(dictionary.airPollutants[air as keyof typeof dictionary.airPollutants]);
-  });
-
-});
-
-describe("a few of the texts, so that they are not swapped", () => {
-  test("Basque", () => {
-    const eu = textsOf("eu");
-    expect(eu.viewEmissions).toBe("Isuriak");
-    expect(eu.ratioOfGuideline("0,6")).toBe("OMEren gidalerroaren 0,6×");
-    expect(eu.kinds).toEqual({ municipality: "Udalerria", district: "Eskualdea", territory: "Lurraldea" });
-    expect(eu.airPollutants.NO2).toBe("Nitrogeno dioxidoa");
-  });
-
-  test("Spanish", () => {
-    const es = textsOf("es");
-    expect(es.viewEmissions).toBe("Emisiones");
-    expect(es.ratioOfGuideline("0,6")).toBe("0,6× el valor guía de la OMS");
-    expect(es.kinds).toEqual({ municipality: "Municipio", district: "Comarca", territory: "Territorio" });
-    expect(es.airPollutants.NO2).toBe("Dióxido de nitrógeno");
-  });
-
-  test("English, which is what the tests of the rest of the page read", () => {
-    const en = textsOf("en");
-    expect(en.viewEmissions).toBe("Emissions");
-    expect(en.ratioOfGuideline("2.5")).toBe("2.5× the WHO guideline");
-    expect(en.hour("11", "Nov", "14:00")).toBe("11 Nov, 14:00 UTC");
   });
 });

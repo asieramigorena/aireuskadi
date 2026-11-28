@@ -57,17 +57,12 @@ def district_records(districts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     ).pipe(_with_simplified)
 
 
-# In degrees: about 55 m north-south and 40 m east-west at 43 degrees north. On the real municipalities
-# (with the snapping below) it keeps 6 % of the vertices (8.9 MB of GeoJSON become 0.58 MB) and changes
-# no area by more than 1.1 %; a bigger tolerance deforms more than it saves.
+# In degrees, about 50 m: it keeps 6 % of the vertices and changes no area by more than 1.1 %.
 SIMPLIFY_TOLERANCE = 0.0005
 
 
-# The vertices are moved to a grid of about 0.1 m before simplifying. The layer of GeoEuskadi is not
-# a perfect coverage: 121 of its 252 municipalities have an edge that does not match the one of the
-# neighbour by a few centimetres, and then the simplifier draws each side of the border on its own.
-# Snapping first took the overlaps between neighbours from 415,000 m2 in all to 57 m2 (5 pairs), with the same
-# number of parts (a coarser grid of 1 m left no overlaps but broke narrow areas into 63 slivers).
+# A grid of about 0.1 m for the vertices before simplifying: neighbours in the GeoEuskadi layer
+# differ by a few centimetres at their border, and on the grid they share it again.
 # assisted by GenAI
 SNAP_GRID = 1e-6
 

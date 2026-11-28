@@ -15,6 +15,7 @@ from aireuskadi_db import (
     Measurement,
     Municipality,
     Pollutant,
+    SourceUpdate,
     Station,
     Territory,
     WhoGuideline,
@@ -110,6 +111,7 @@ def engine():
         conn.execute(text("DELETE FROM core.territory WHERE code = '99'"))
         conn.execute(text("DELETE FROM core.who_guideline WHERE pollutant_code LIKE 'TST%'"))
         conn.execute(text("DELETE FROM core.pollutant WHERE code LIKE 'TST%'"))
+        conn.execute(text("DELETE FROM core.source_update WHERE edition < 2000"))
         # The view keeps the rows of the test data until it is refreshed.
         conn.execute(text("REFRESH MATERIALIZED VIEW core.unit_indicator"))
 
@@ -230,6 +232,19 @@ def add_measurements(engine):
                         unit=unit,
                     )
                 )
+            session.commit()
+
+    return add
+
+
+@pytest.fixture
+def add_update(engine):
+    """add(source, edition, updated_on): the date of the last update of an edition. The editions
+    must be before 2000."""
+
+    def add(source, edition, updated_on):
+        with Session(engine) as session:
+            session.add(SourceUpdate(source=source, edition=edition, updated_on=updated_on))
             session.commit()
 
     return add

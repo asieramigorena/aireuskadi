@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
-import { fakeDb, logSink } from "./helpers.ts";
+import { logSink, scriptedDb } from "./helpers.ts";
 
 test("a path that does not exist is a problem document", async () => {
-  const app = await buildApp({ db: fakeDb() });
+  const app = await buildApp({ db: scriptedDb([]) });
 
   const response = await app.inject("/nothing-here");
 
@@ -18,7 +18,7 @@ test("a path that does not exist is a problem document", async () => {
 });
 
 test("a trailing slash is a 404, not a redirect that repeats the Host header", async () => {
-  const app = await buildApp({ db: fakeDb() });
+  const app = await buildApp({ db: scriptedDb([]) });
 
   const response = await app.inject("/health/");
 
@@ -27,14 +27,14 @@ test("a trailing slash is a 404, not a redirect that repeats the Host header", a
 });
 
 test("no header gives away what the server is", async () => {
-  const response = await (await buildApp({ db: fakeDb() })).inject("/health");
+  const response = await (await buildApp({ db: scriptedDb([]) })).inject("/health");
 
   expect(response.headers.server).toBeUndefined();
   expect(response.headers["x-powered-by"]).toBeUndefined();
 });
 
 test("a request with invalid parameters is a 422 that says what is wrong, like the Python services", async () => {
-  const app = await buildApp({ db: fakeDb() });
+  const app = await buildApp({ db: scriptedDb([]) });
   app.get("/check", {
     schema: {
       querystring: {
@@ -63,7 +63,7 @@ test("a request with invalid parameters is a 422 that says what is wrong, like t
 });
 
 test("a missing parameter is reported with its name", async () => {
-  const app = await buildApp({ db: fakeDb() });
+  const app = await buildApp({ db: scriptedDb([]) });
   app.get("/check", {
     schema: {
       querystring: { type: "object", properties: { pollutant: { type: "string" } }, required: ["pollutant"] },
@@ -79,7 +79,7 @@ test("a missing parameter is reported with its name", async () => {
 
 test("a route that fails is a 500 with a fixed text, and the reason goes to the log only", async () => {
   const sink = logSink();
-  const app = await buildApp({ db: fakeDb(), logStream: sink.stream, logLevel: "info" });
+  const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream, logLevel: "info" });
   app.get("/boom", async () => {
     throw new Error("secret detail of the failure");
   });
@@ -96,7 +96,7 @@ test("a route that fails is a 500 with a fixed text, and the reason goes to the 
 });
 
 test("a URL that cannot be read is a problem document, not the text of the framework", async () => {
-  const app = await buildApp({ db: fakeDb() });
+  const app = await buildApp({ db: scriptedDb([]) });
 
   const response = await app.inject("/%zz");
 

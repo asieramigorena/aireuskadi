@@ -1,6 +1,6 @@
 """latest_loaded_year against a real PostgreSQL. Skipped without DATABASE_URL (conftest.py)."""
 
-from conftest import layers
+from fakes import layers
 from ingestion_worker.boundaries.layers import load_boundaries
 from ingestion_worker.common.pollutants import seed_pollutants
 from ingestion_worker.eprtr.load import load_emissions

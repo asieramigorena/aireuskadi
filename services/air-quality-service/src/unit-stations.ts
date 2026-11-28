@@ -7,7 +7,7 @@ import type { Db } from "./db.ts";
 import { LATEST, type Row, reading, readingProperties } from "./latest.ts";
 import { INVALID_REQUEST, NOT_FOUND, problem } from "./problems.ts";
 import { ATTRIBUTION, pointGeometry } from "./stations.ts";
-import { UNITS, UNIT_CODE } from "./units.ts";
+import { findUnit, unitCodeParams, unitSchema } from "./units.ts";
 
 // A station is recent when its latest value is from the last days: one that stopped (or only
 // sends the weather) is said to be so, instead of showing nothing.
@@ -60,15 +60,7 @@ const answer = {
   required: ["attribution", "unit", "measured", "reason", "stations"],
   properties: {
     attribution: { type: "string" },
-    unit: {
-      type: "object",
-      required: ["code", "name", "level"],
-      properties: {
-        code: { type: "string" },
-        name: { type: "string" },
-        level: { type: "string", enum: ["territory", "district", "municipality"] },
-      },
-    },
+    unit: unitSchema,
     measured: { type: "boolean", description: "False when there is nothing to show: see `reason`. Nothing is invented." },
     reason: { type: "string", nullable: true, description: "Why it is not measured: no_station (no station in the municipality), no_data (stations, but no hourly value of any pollutant) or level_not_supported (a district or a territory)." },
     stations: { type: "array", nullable: true, items: station, description: "Null for a district or a territory (see #33); empty for a municipality without stations." },
@@ -81,25 +73,17 @@ export async function unitStationRoutes(app: FastifyInstance, { db }: { db: Db }
     {
       schema: {
         summary: "The stations of a municipality, with their latest value of each pollutant",
-        params: {
-          type: "object",
-          required: ["code"],
-          properties: {
-            code: { type: "string", pattern: UNIT_CODE, description: "Code of the unit: 2 digits a territory, 4 a district, 5 a municipality." },
-          },
-        },
+        params: unitCodeParams,
         response: { 200: answer, ...INVALID_REQUEST, ...NOT_FOUND },
       },
     },
     async (request, reply) => {
       const { code } = request.params;
-      const kind = UNITS[code.length as keyof typeof UNITS];
-      const found = (await db.query<{ name: string }>(kind.lookup, [code])).rows[0];
-      if (!found) return problem(reply, 404, `Unit ${code} not found.`);
+      const unit = await findUnit(db, code);
+      if (!unit) return problem(reply, 404, `Unit ${code} not found.`);
 
-      const unit = { code, name: found.name, level: kind.level };
       const base = { attribution: ATTRIBUTION, unit };
-      if (kind.level !== "municipality") return { ...base, measured: false, reason: "level_not_supported", stations: null };
+      if (unit.level !== "municipality") return { ...base, measured: false, reason: "level_not_supported", stations: null };
 
       const stations = (await db.query<StationRow>(STATIONS, [code])).rows;
       if (stations.length === 0) return { ...base, measured: false, reason: "no_station", stations: [] };

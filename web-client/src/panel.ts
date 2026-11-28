@@ -1,14 +1,14 @@
 // The panel of a unit. Everything that comes from the API (names of units and of pollutants, the
 // detail of an error) is written with `textContent`, never as HTML: it is free text.
+import { el } from "./dom";
 import { seriesSection, type SeriesFn } from "./series";
 import {
-  airPollutantName,
-  emissionName,
   formatArea,
   formatDensity,
   formatHour,
   formatMeasure,
   formatRatio,
+  pollutantName,
   formatReadingRatio,
   formatTonnes,
 } from "./format";
@@ -26,62 +26,51 @@ export type PanelView =
   // The trend of the inventory; `inventory` is null when it has nothing of the pollutant.
   | { status: "trend"; inventory: Inventory | null; classification: Classification };
 
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  text?: string,
-  className?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
 function header(title: string, onClose: () => void): HTMLElement {
-  const bar = element("header");
-  const close = element("button", "×");
+  const bar = el("header");
+  const close = el("button", "×", "close");
   close.type = "button";
   close.setAttribute("aria-label", texts().closePanel);
   close.addEventListener("click", onClose);
-  bar.append(element("h2", title), close);
+  bar.append(el("h2", title), close);
   return bar;
 }
 
 function emissionsTable(card: UnitCard, selection: Selection): HTMLElement {
   const rows = card.emissions.filter((emission) => emission.year === selection.year);
   if (rows.length === 0) {
-    return element("p", texts().noEmissions(selection.year));
+    return el("p", texts().noEmissions(selection.year));
   }
-  const table = element("table");
-  table.append(element("caption", texts().emissionsCaption(selection.year)));
+  const table = el("table");
+  table.append(el("caption", texts().emissionsCaption(selection.year)));
   // The ratio with the WHO guideline is only there when there is one to show: while no pollutant
   // has it, the column would be "No data" in every row and would take the width of the others.
   const withRatio = rows.some((emission) => emission.who_ratio !== null);
-  const head = element("tr");
+  const head = el("tr");
   const { columns } = texts();
   for (const title of [columns.pollutant, columns.declared, columns.perKm2, ...(withRatio ? [columns.guideline] : [])]) {
-    const cell = element("th", title);
+    const cell = el("th", title);
     cell.scope = "col";
     head.append(cell);
   }
-  const thead = element("thead");
+  const thead = el("thead");
   thead.append(head);
   table.append(thead);
-  const body = element("tbody");
+  const body = el("tbody");
   for (const emission of rows) {
-    const row = element("tr");
+    const row = el("tr");
     // The row of the pollutant that the map shows; the map of the air quality shows another thing.
     if (selection.view === "emissions" && emission.pollutant === selection.pollutant) {
       row.setAttribute("aria-current", "true");
     }
-    const name = element("th", emissionName(emission.pollutant, emission.name));
+    const name = el("th", pollutantName(emission.pollutant, emission.name));
     name.scope = "row";
     row.append(
       name,
-      element("td", formatTonnes(emission.declared_t)),
-      element("td", formatDensity(emission.t_km2)),
+      el("td", formatTonnes(emission.declared_t)),
+      el("td", formatDensity(emission.t_km2)),
     );
-    if (withRatio) row.append(element("td", formatRatio(emission.who_ratio), "ratio"));
+    if (withRatio) row.append(el("td", formatRatio(emission.who_ratio), "ratio"));
     body.append(row);
   }
   table.append(body);
@@ -103,46 +92,44 @@ function stationBlock(
   names: ReadonlyMap<string, string>,
   series?: { load: SeriesFn; pollutant: string },
 ): HTMLElement {
-  const block = element("details");
+  const block = el("details");
   block.open = open || chosen;
   // The station of the map that was clicked: marked like the pollutant of the map in the emissions.
   if (chosen) block.setAttribute("aria-current", "true");
-  block.append(element("summary", station.name));
-  // Compared with true and false: an older service that does not send them shows what it did.
-  if (station.meteo_only === true) {
-    block.append(element("p", texts().meteoStation, "none"));
+  block.append(el("summary", station.name));
+  if (station.meteo_only) {
+    block.append(el("p", texts().meteoStation, "none"));
     return block;
   }
-  if (station.readings.length === 0 || station.recent === false) {
-    block.append(element("p", texts().noRecentReadings, "none"));
+  if (station.readings.length === 0 || !station.recent) {
+    block.append(el("p", texts().noRecentReadings, "none"));
   }
   if (station.readings.length === 0) return block;
-  // A loop and not Math.max(...list): a list that is long enough cannot be spread.
-  const newest = station.readings.reduce((latest, reading) => Math.max(latest, Date.parse(reading.ts)), -Infinity);
-  block.append(element("p", texts().latestValue(formatHour(new Date(newest).toISOString())), "updated"));
+  const newest = Math.max(...station.readings.map((reading) => Date.parse(reading.ts)));
+  block.append(el("p", texts().latestValue(formatHour(new Date(newest).toISOString())), "updated"));
 
-  const table = element("table", undefined, "readings");
-  const head = element("tr");
+  const table = el("table", undefined, "readings");
+  const head = el("tr");
   const { columns } = texts();
   for (const title of [columns.pollutant, columns.latest, columns.guideline]) {
-    const cell = element("th", title);
+    const cell = el("th", title);
     cell.scope = "col";
     head.append(cell);
   }
-  const thead = element("thead");
+  const thead = el("thead");
   thead.append(head);
   table.append(thead);
-  const body = element("tbody");
+  const body = el("tbody");
   for (const reading of station.readings) {
-    const row = element("tr");
-    const name = element("th", airPollutantName(reading.pollutant, names));
+    const row = el("tr");
+    const name = el("th", pollutantName(reading.pollutant, names.get(reading.pollutant)));
     name.scope = "row";
     // The value and its unit are kept in one line (.measure); a value that is older than the latest
     // one of the station says its own time after it.
-    const value = element("td");
-    value.append(element("span", formatMeasure(reading.value, reading.unit), "measure"));
+    const value = el("td");
+    value.append(el("span", formatMeasure(reading.value, reading.unit), "measure"));
     if (Date.parse(reading.ts) < newest) value.append(` (${formatHour(reading.ts)})`);
-    row.append(name, value, element("td", formatReadingRatio(reading)));
+    row.append(name, value, el("td", formatReadingRatio(reading)));
     body.append(row);
   }
   table.append(body);
@@ -160,20 +147,20 @@ function airQualitySection(
   chosen: number | null,
   series?: StationSeriesChoice,
 ): HTMLElement {
-  const section = element("section", undefined, "air-quality");
-  section.append(element("h3", texts().airQuality));
+  const section = el("section", undefined, "air-quality");
+  section.append(el("h3", texts().airQuality));
   if (air === null) {
-    section.append(element("p", texts().airUnavailable, "none"));
+    section.append(el("p", texts().airUnavailable, "none"));
     return section;
   }
-  if (!air.measured) section.append(element("p", noMeasurement(air.reason), "none"));
+  if (!air.measured) section.append(el("p", noMeasurement(air.reason), "none"));
   const stations = air.stations ?? [];
-  const names = new Map(card.emissions.map((emission) => [emission.pollutant, emissionName(emission.pollutant, emission.name)]));
+  const names = new Map(card.emissions.map((emission) => [emission.pollutant, pollutantName(emission.pollutant, emission.name)]));
   // One station is shown open; a list of them is closed so that the names can be read at once.
   for (const station of stations) {
     section.append(stationBlock(station, stations.length === 1, station.id === chosen, names, series));
   }
-  if (air.measured) section.append(element("p", air.attribution, "source"));
+  if (air.measured) section.append(el("p", air.attribution, "source"));
   return section;
 }
 
@@ -210,7 +197,7 @@ export function renderPanel(
       return;
     case "error": {
       root.append(header(texts().somethingWrong, onClose));
-      const alert = element("p", view.message);
+      const alert = el("p", view.message);
       alert.setAttribute("role", "alert");
       root.append(alert);
       return;
@@ -219,7 +206,7 @@ export function renderPanel(
       const { card } = view;
       root.append(header(card.name, onClose));
       const places = [texts().kinds[card.level], card.district?.name, card.territory?.name, formatArea(card.area_km2)];
-      root.append(element("p", places.filter(Boolean).join(" · "), "meta"));
+      root.append(el("p", places.filter(Boolean).join(" · "), "meta"));
       // What the map shows comes first: the table of emissions or the stations.
       const emissions = emissionsTable(card, selection);
       const airQuality = airQualityOf(card, view.station ?? null, series && { load: series, pollutant: selection.pollutant });

@@ -1,9 +1,5 @@
 # Image of the air quality service. Build it with the repository root as context:
 #   docker compose build air-quality-service
-# It is not called "Dockerfile" on purpose: deploy-pro.yml builds a file with that exact name using its
-# own folder as context, and a file called <name>.Dockerfile in a folder of services/ using the root
-# of the repository as context. This service needs nothing outside its folder: it uses the root only
-# to be built the same way as the other services.
 
 # Node runs the TypeScript as it is: it erases the types when it loads a file (type stripping, on by
 # default since Node 22.18), so there is nothing to compile and one stage is enough. The types are

@@ -26,8 +26,20 @@ PASSWORD_IN_URL = re.compile(r"(://[^/\s:@]+):[^@\s/]+@")
 MAX_TEXT = 2000
 
 
-def clean(text: str, limit: int = MAX_TEXT) -> str:
-    return PASSWORD_IN_URL.sub(r"\1:***@", text)[:limit]
+def clean(text: str, limit: int = MAX_TEXT, lines: bool = False) -> str:
+    """The text without the password of a URL, cut at `limit`, and without control characters.
+    Security fix by Claude (audit 2026-11-28): what a source or a client sent can be in a log, and
+    Grafana shows the logs: a colour code, a line break or a character that turns the text round
+    could change what it says. Only a traceback (`lines`) keeps its line breaks."""
+    kept = []
+    for char in text:
+        if lines and char == "\n":
+            kept.append(char)
+        elif char.isspace():
+            kept.append(" ")  # a line break or a space of another kind: the words stay apart
+        elif char.isprintable():
+            kept.append(char)
+    return PASSWORD_IN_URL.sub(r"\1:***@", "".join(kept))[:limit]
 
 
 def simple(value, inside_a_list: bool = False):
@@ -68,7 +80,7 @@ class JsonFormatter(logging.Formatter):
         }
         if record.exc_info:
             # A traceback is longer than a text: 8000, as in the Node service.
-            line["exception"] = clean(self.formatException(record.exc_info), 8000)
+            line["exception"] = clean(self.formatException(record.exc_info), 8000, lines=True)
         for key, value in vars(record).items():
             if key not in STANDARD_FIELDS and key not in line:
                 line[key] = simple(value)

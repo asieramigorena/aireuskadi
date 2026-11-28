@@ -17,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 
 from auth_service import admin, user
 from auth_service.logouts import Logouts
+from auth_service.session import Failures
 
 HEALTH_PATH = "/health"
 
@@ -39,8 +40,8 @@ def create_app(
     app.state.accounts = accounts
     app.state.jwt_secret = jwt_secret
     app.state.reserved_names = {name.strip().lower() for name in reserved_names if name.strip()}
-    # The failed logins by name (session.py): every name, real or not, at most MAX_NAMES.
-    app.state.failures = {}
+    # The failed logins of each person and name (session.py).
+    app.state.failures = Failures()
     # The tokens of the logouts, which no longer open anything (logouts.py).
     # Security fix by Claude (audit 2026-11-26): kept in Redis too.
     app.state.logged_out = Logouts(logout_store)

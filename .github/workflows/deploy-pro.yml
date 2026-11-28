@@ -1,21 +1,12 @@
-# Deploy to the cloud.
-# Every push to pro builds the images and pushes them to GitHub Container Registry as
-# ghcr.io/<owner>/<repo>-<name>:pro (plus a sha tag). Two kinds of image are found:
-#   - a folder with a file called Dockerfile: built with that folder as context, named after it
-#     (database/ -> aireuskadi-database);
-#   - a file called <something>.Dockerfile in a folder of services/: built with the root of the
-#     repository as context (the Python services share packages/ and uv.lock, and the gateway
-#     compiles web-client), named after the folder (services/api-gateway/gateway.Dockerfile ->
-#     aireuskadi-api-gateway).
-# Nothing connects to the server: a timer on the Oracle VM (deploy/update.sh) pulls the new :pro
-# images and starts what changed. With no Dockerfile yet, the run just reports it.
-# promote.yml calls this workflow with the commit of a pull request, to publish the images
-# before the pull request is merged into pro.
+# Publishes the images of the stack in GitHub Container Registry as
+# ghcr.io/<owner>/aireuskadi-<name>:pro (plus a sha tag), for the Oracle VM (arm64). promote.yml
+# calls it with the commit of a pull request, to publish the images before it is merged into pro
+# (so the merge does not build them again); a manual run on pro does it too. Nothing connects to
+# the server: a timer on the VM (deploy/update.sh) pulls the new :pro images and starts what
+# changed.
 name: Deploy (pro)
 
 on:
-  push:
-    branches: [pro]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -41,40 +32,21 @@ env:
 # The actions of others are pinned by commit (the comment says its version).
 # Security fix by Claude (audit 2026-11-26).
 jobs:
-  discover:
-    # A manual run only counts on the branch pro, which is protected (pull request, CI, promote). Run
-    # from another branch, for example dev, which is not protected, it would publish :pro and
-    # the VM would deploy it without any of that. The other triggers are not affected: a push to
-    # pro, and the call of promote.yml (whose event is the one of its own caller).
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/pro'
-    runs-on: ubuntu-latest
-    outputs:
-      images: ${{ steps.find.outputs.images }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ env.COMMIT }}
-      - name: Find Dockerfiles
-        id: find
-        run: |
-          alone=$(find . \( -name .git -o -name node_modules \) -prune -o -type f -name Dockerfile -printf '%h\n' \
-            | sed 's|^\./||' | sort -u \
-            | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({name: (if . == "." then "app" else (split("/") | last) end), context: ., file: (. + "/Dockerfile")})')
-          services=$(find services -mindepth 2 -maxdepth 2 -type f -name '*.Dockerfile' 2>/dev/null | sort \
-            | jq -R -s -c 'split("\n") | map(select(length > 0)) | map({name: (split("/") | .[1]), context: ".", file: .})')
-          images=$(jq -c -n --argjson a "$alone" --argjson b "$services" '$a + $b')
-          echo "images=$images" | tee -a "$GITHUB_OUTPUT"
-          if [ "$images" = "[]" ]; then
-            echo "::notice::No Dockerfile found yet, nothing to deploy."
-          fi
-
   build-and-push:
-    needs: discover
-    if: needs.discover.outputs.images != '[]'
+    # A manual run only counts on the branch pro, which is protected (pull request, CI, promote). Run
+    # from another branch, for example dev, it would publish :pro and the VM would deploy it.
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/pro'
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJSON(needs.discover.outputs.images) }}
+        image:
+          - { name: database, context: database, file: database/Dockerfile }
+          - { name: api-gateway, context: ., file: services/api-gateway/gateway.Dockerfile }
+          - { name: emissions-service, context: ., file: services/emissions-service/emissions.Dockerfile }
+          - { name: air-quality-service, context: ., file: services/air-quality-service/air-quality.Dockerfile }
+          - { name: auth-service, context: ., file: services/auth-service/auth.Dockerfile }
+          - { name: insight-service, context: ., file: services/insight-service/insight.Dockerfile }
+          - { name: ingestion-worker, context: ., file: services/ingestion-worker/worker.Dockerfile }
     name: Image ${{ matrix.image.name }}
     runs-on: ubuntu-latest
     steps:

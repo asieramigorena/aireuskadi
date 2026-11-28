@@ -44,7 +44,7 @@ export function fitView(width: number, height: number) {
   };
 }
 
-export interface Box {
+interface Box {
   left: number;
   top: number;
   width: number;

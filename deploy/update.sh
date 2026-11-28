@@ -7,8 +7,8 @@
 #   - `docker compose up -d` recreates the containers whose image or settings changed, and runs
 #     db-init first (the services wait for it), so a new migration is applied before the new code
 #     that needs it. --remove-orphans removes the containers of services that left the compose;
-#   - a container sees a new version of a file that it mounts from the repository (observability/,
-#     tunnel/) only when it is created again, so the ones that mount a file that changed are;
+#   - a container sees a new version of a file that it mounts from the repository (observability/)
+#     only when it is created again, so the ones that mount a file that changed are;
 #   - the images that nothing uses any more are deleted, or the disk of the VM fills up.
 # The commit is written down only when all of that worked: a deployment that fails is tried again.
 #
@@ -25,7 +25,7 @@ SECRETS="${AIREUSKADI_SECRETS:-/run/aireuskadi/secrets.env}"
 # The last commit that was deployed (StateDirectory of the unit).
 DEPLOYED="${AIREUSKADI_DEPLOYED:-/var/lib/aireuskadi/deployed}"
 # The folders whose files the services mount from the repository.
-MOUNTED=(observability tunnel)
+MOUNTED=(observability)
 
 if [ ! -f "$SECRETS" ]; then
   exit 0
@@ -60,7 +60,7 @@ fi
 # that are running are created again. Only those: naming a stopped one would start it.
 if [ -z "$before" ] || [ -n "$(as_owner git diff --name-only "$before" "$head" -- "${MOUNTED[@]}")" ]; then
   running=$("${compose[@]}" ps --services --status running)
-  again=$(grep -xE 'grafana|alloy|loki|prometheus|tunnel' <<<"$running" || true)
+  again=$(grep -xE 'grafana|alloy|loki|prometheus' <<<"$running" || true)
   if [ -n "$again" ]; then
     # shellcheck disable=SC2086 # one word per service, on purpose
     "${compose[@]}" up -d --force-recreate --no-deps $again

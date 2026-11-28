@@ -9,7 +9,7 @@ export function meanRatioByMunicipality(stations: StationFeature[]): Map<string,
   const sums = new Map<string, { sum: number; count: number }>();
   for (const { properties } of stations) {
     const ratio = properties.who_ratio;
-    if (ratio === null || !Number.isFinite(ratio)) continue;
+    if (ratio === null) continue;
     const known = sums.get(properties.municipality_code) ?? { sum: 0, count: 0 };
     sums.set(properties.municipality_code, { sum: known.sum + ratio, count: known.count + 1 });
   }

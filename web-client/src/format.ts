@@ -1,7 +1,7 @@
 // What the page says with numbers and names, in the language in use (src/i18n). The numbers have
 // three significant figures: the declared amounts go from thousands of tonnes to a few grams.
 import { texts } from "./i18n";
-import type { Selection, View } from "./router";
+import type { Selection } from "./router";
 import type { StationReading } from "./types";
 
 /** A number with three significant figures, written as the language writes it. The digits come from
@@ -37,30 +37,16 @@ function lowerFirst(name: string): string {
 }
 
 /** What the map shows. The API has no field for it: the label is written here. The name of a
- * pollutant of the emissions comes from the dictionary of the language, else from `known` (the names
- * that the API gave, GET /facilities/pollutants: English has no dictionary of them), else the code
- * is said. */
+ * pollutant comes from the dictionary of the language, else from `known` (the names that the API
+ * gave, GET /facilities/pollutants), else the code is said. */
 export function mapCaption(selection: Selection, known?: ReadonlyMap<string, string>): string {
   if (selection.view === "emissions") {
-    const name = lowerFirst(emissionName(selection.pollutant, known?.get(selection.pollutant) ?? selection.pollutant));
+    const name = lowerFirst(pollutantName(selection.pollutant, known?.get(selection.pollutant)));
     return texts().captionEmissions(name, selection.year);
   }
   // A code that has no name ("H2S") is left as it is.
-  const name = airPollutantName(selection.pollutant);
+  const name = pollutantName(selection.pollutant);
   return texts().captionAir(name === selection.pollutant ? name : lowerFirst(name));
-}
-
-/** What the map is, for whoever cannot see it. */
-export const mapLabel = (view: View) => (view === "emissions" ? texts().mapLabelEmissions : texts().mapLabelAir);
-
-/** The words for a call that failed, by its code: what the service says is not shown (it is in
- * English, and a message that is not ours can say things about the inside). A 422 is a pollutant or a
- * year without data: the gateway says that the parameters are invalid, which tells a person nothing. */
-export function errorText(status: number): string {
-  if (status === 422) return texts().noDataForSelection;
-  if (status === 404) return texts().notFound;
-  if (status === 0) return texts().serviceUnreachable;
-  return texts().serviceUnavailable;
 }
 
 // --- the stations of a unit --------------------------------------------------------------------
@@ -80,6 +66,13 @@ export function formatHour(iso: string): string {
   return texts().hour(String(date.getUTCDate()), texts().months[date.getUTCMonth()], time);
 }
 
+/** A day of the API ("2026-09-28"), read by its numbers: as a Date it would be midnight in UTC, and
+ * the day before in a time zone behind UTC. */
+export function formatDay(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return texts().day(String(day), texts().months[month - 1], String(year));
+}
+
 /** The pollutants that the map of the air quality offers: the ones that have a WHO guideline. */
 export const AIR_POLLUTANT_CODES = ["NO2", "PM25", "PM10", "O3", "SO2", "CO"];
 
@@ -87,16 +80,9 @@ export const AIR_POLLUTANT_CODES = ["NO2", "PM25", "PM10", "O3", "SO2", "CO"];
 const named = (table: Record<string, string>, code: string): string | undefined =>
   Object.hasOwn(table, code) ? table[code] : undefined;
 
-/** The name of a pollutant that the stations measure; the API gives only its code. The ones of the
- * WHO are named by the dictionary, the others (benzene, toluene...) by its list of pollutants; if
- * neither has it, the name that the emissions of the same unit give it (`known`, from the card), and
- * if there is none, the code. */
-export const airPollutantName = (code: string, known?: ReadonlyMap<string, string>) =>
-  named(texts().airPollutants, code) ?? named(texts().pollutants, code) ?? known?.get(code) ?? code;
-
-/** The name of a pollutant of the emissions: the one of the language, and where it has none (English
- * has none: the API speaks English) the one that the API gives. */
-export const emissionName = (code: string, apiName: string) => named(texts().pollutants, code) ?? apiName;
+/** The name of a pollutant in the language of the page: the one of its dictionary, else `fallback`
+ * (the name that the API gave, if any), else the code. */
+export const pollutantName = (code: string, fallback?: string) => named(texts().pollutants, code) ?? fallback ?? code;
 
 /** The comparison with the WHO guideline of a reading. A mean of a day with fewer than 24 values is
  * said to be partial: the API already refuses a ratio below 18. */

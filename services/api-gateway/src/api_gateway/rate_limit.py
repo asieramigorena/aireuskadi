@@ -2,8 +2,7 @@
 window of time (a minute by default) and per person, kept in memory.
 
 The person is the LAST address of the header X-Forwarded-For. Cloudflare adds the address of the
-client at the end of that header, after whatever the client wrote in it, and Tailscale Funnel
-replaces the header with it: either way only the last one is true. An IPv6 address counts by its
+client at the end of that header, after whatever the client wrote in it: only the last one is true. An IPv6 address counts by its
 network /64, which is what one home or one machine gets: all of it is one person. The header is
 believed only from the network of the tunnels (TUNNEL_NETWORK): from any other address, another
 container or this machine, the person is the address of the connection. The counts are kept in

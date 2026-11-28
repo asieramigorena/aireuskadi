@@ -120,12 +120,13 @@ def create_app(
     return app
 
 
-def service_client(variable: str, default: str) -> httpx.AsyncClient:
-    """The client of one service: its address comes from the environment `variable`."""
+def service_client(variable: str, default: str, wait: float = 10.0) -> httpx.AsyncClient:
+    """The client of one service: its address comes from the environment `variable`. `wait` is
+    how long an answer may take: the services cut their own queries after 5 s, so a longer wait
+    is a service that is stuck."""
     return httpx.AsyncClient(
         base_url=os.environ.get(variable, default),
-        # The services cut their own queries after 5 s: a longer wait is a service that is stuck.
-        timeout=httpx.Timeout(10.0, connect=3.0),
+        timeout=httpx.Timeout(wait, connect=3.0),
         follow_redirects=False,
     )
 
@@ -155,19 +156,11 @@ def app_from_env() -> FastAPI:
         docs=docs,
         web_dir=web_dir_from_env(),
         auth_client=service_client("AUTH_URL", "http://auth-service:8000"),
-        grafana_client=httpx.AsyncClient(
-            base_url=os.environ.get("GRAFANA_URL", "http://grafana:3000"),
-            # A dashboard can ask Loki or Prometheus for a long time.
-            timeout=httpx.Timeout(30.0, connect=3.0),
-            follow_redirects=False,
-        ),
+        # A dashboard can ask Loki or Prometheus for a long time.
+        grafana_client=service_client("GRAFANA_URL", "http://grafana:3000", wait=30.0),
         rate_limit=RateLimit(limit=REQUESTS_PER_MINUTE),
-        insight=httpx.AsyncClient(
-            base_url=os.environ.get("INSIGHT_URL", "http://insight-service:8000"),
-            # The insight service gives up on the language model after 20 s.
-            timeout=httpx.Timeout(25.0, connect=3.0),
-            follow_redirects=False,
-        ),
+        # The insight service gives up on the language model after 20 s.
+        insight=service_client("INSIGHT_URL", "http://insight-service:8000", wait=25.0),
         tunnel_network=tunnel_network_from_env(),
     )
 

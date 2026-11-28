@@ -1,11 +1,6 @@
 """GET /facilities/points: [lon, lat, kg] of every facility that declared a pollutant in a year."""
 
-from datetime import date
-
-import pytest
 from sqlalchemy import text
-
-THIS_YEAR = date.today().year
 
 
 def test_points_are_lon_lat_kg_of_the_facilities_that_declared_that_pollutant_that_year(
@@ -58,42 +53,11 @@ def problem_loc(response):
     return [error["loc"] for error in response.json()["errors"]]
 
 
-@pytest.mark.parametrize("year", [THIS_YEAR, THIS_YEAR + 1, 99999])
-def test_a_year_that_has_not_ended_yet_is_refused(client, year):
-    response = client.get("/facilities/points", params={"pollutant": "TSTP", "year": year})
+def test_the_pollutant_and_the_year_are_checked_like_in_every_route(client):
+    # The checks themselves are tested once, in test_units.py.
+    response = client.get("/facilities/points", params={"pollutant": "NOX!", "year": 0})
 
-    assert problem_loc(response) == [["query", "year"]]
-
-
-@pytest.mark.parametrize("year", [0, -5])
-def test_a_year_below_one_is_refused(client, year):
-    response = client.get("/facilities/points", params={"pollutant": "TSTP", "year": year})
-
-    assert problem_loc(response) == [["query", "year"]]
-
-
-def test_the_last_year_that_has_ended_is_accepted(client, add_pollutant):
-    add_pollutant("TSTP", "Test pollutant P")
-
-    response = client.get("/facilities/points", params={"pollutant": "TSTP", "year": THIS_YEAR - 1})
-
-    assert response.status_code == 200
-    assert response.json() == []
-
-
-def test_a_year_before_the_first_one_with_data_is_refused_and_that_first_year_is_accepted(
-    client, add_pollutant, add_facility
-):
-    # 1990 is earlier than anything in the real data, so it is the first year with data.
-    add_pollutant("TSTP", "Test pollutant P")
-    add_facility("T0000000A", -2.8, 43.3, emissions=[("TSTP", 1990, "10")])
-
-    before = client.get("/facilities/points", params={"pollutant": "TSTP", "year": 1989})
-    first = client.get("/facilities/points", params={"pollutant": "TSTP", "year": 1990})
-
-    assert problem_loc(before) == [["query", "year"]]
-    assert first.status_code == 200
-    assert first.json() == [[-2.8, 43.3, 10.0]]
+    assert problem_loc(response) == [["query", "pollutant"], ["query", "year"]]
 
 
 def test_facilities_with_the_same_amount_always_come_out_in_the_same_order(
@@ -122,22 +86,3 @@ def test_a_pollutant_that_does_not_exist_is_an_empty_list_not_a_404(client):
 
     assert response.status_code == 200
     assert response.json() == []
-
-
-@pytest.mark.parametrize(
-    "pollutant",
-    ["", "\x00", "NOX\x00", "NOX\n", "A" * 21, "NOX!", "nox", "NO X", "NOX'; DROP TABLE x;--", "Ñ"],
-)
-def test_a_pollutant_code_that_cannot_be_one_is_a_422_before_it_reaches_the_database(
-    client, pollutant
-):
-    response = client.get("/facilities/points", params={"pollutant": pollutant, "year": 2023})
-
-    assert problem_loc(response) == [["query", "pollutant"]]
-
-
-@pytest.mark.parametrize("pollutant", ["A", "PM10", "CO2", "TST_1", "A" * 20])
-def test_a_well_formed_pollutant_code_is_accepted_whether_it_exists_or_not(client, pollutant):
-    response = client.get("/facilities/points", params={"pollutant": pollutant, "year": 2023})
-
-    assert response.status_code == 200

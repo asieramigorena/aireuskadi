@@ -12,19 +12,19 @@ from aireuskadi_db.models import (
     Measurement,
     Municipality,
     Pollutant,
+    SourceUpdate,
     Station,
     Territory,
     WhoGuideline,
 )
 from aireuskadi_db.roles import create_reader_role
 from aireuskadi_db.schema import migrate
-from aireuskadi_db.views import UNIT_INDICATOR_DDL, unit_indicator
+from aireuskadi_db.views import unit_indicator
 from aireuskadi_db.who import seed_who_guidelines
 
 __all__ = [
     "AUTH_SCHEMA",
     "SCHEMA",
-    "UNIT_INDICATOR_DDL",
     "ActivitySector",
     "AppUser",
     "Base",
@@ -36,6 +36,7 @@ __all__ = [
     "Measurement",
     "Municipality",
     "Pollutant",
+    "SourceUpdate",
     "Station",
     "Territory",
     "WhoGuideline",

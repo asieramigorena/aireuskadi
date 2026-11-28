@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
-import { brokenDb, fakeDb } from "./helpers.ts";
+import { brokenDb, scriptedDb } from "./helpers.ts";
 
 test("the check of the compose answers ok after asking the database for 1", async () => {
-  const db = fakeDb([{ "?column?": 1 }]);
+  const db = scriptedDb([[{ "?column?": 1 }]]);
   const app = await buildApp({ db });
 
   const response = await app.inject("/health");
 
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ status: "ok" });
-  expect(db.asked).toEqual(["SELECT 1"]);
+  expect(db.asked.map((question) => question.text)).toEqual(["SELECT 1"]);
 });
 
 test("without a database it answers 503 with a fixed text, never the reason", async () => {

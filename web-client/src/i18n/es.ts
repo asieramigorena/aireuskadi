@@ -41,6 +41,8 @@ export const es: Texts = {
   notEnoughData: "Datos insuficientes",
   partialDay: (hours) => `${hours} de 24 horas`,
   hour: (day, month, time) => `${day} ${month}, ${time} UTC`,
+  day: (day, month, year) => `${day} ${month} ${year}`,
+  updatedOn: (day) => `Última actualización: ${day}.`,
 
   closePanel: "Cerrar el panel",
   loading: "Cargando…",
@@ -70,14 +72,6 @@ export const es: Texts = {
   legendNote: "Columnas: estaciones. Suelo: media de las estaciones de cada municipio.",
   legendNoStationOrRatio: "Sin estación o sin comparación",
 
-  airPollutants: {
-    NO2: "Dióxido de nitrógeno",
-    PM25: "Partículas PM2,5",
-    PM10: "Partículas PM10",
-    O3: "Ozono",
-    SO2: "Dióxido de azufre",
-    CO: "Monóxido de carbono",
-  },
   trendLink: "Tendencia",
   trendTableCaption: (year) => `Toneladas por sector en ${year}`,
   trendTitle: (pollutant, from, to) => `${pollutant} en Euskadi, ${from}-${to}`,
@@ -127,17 +121,6 @@ export const es: Texts = {
   questionWhoRatio: "¿Qué significa la comparación con la OMS?",
   questionDensity: "¿Qué significa t/km²?",
   questionPollutant: (name) => `${name}: ¿qué es?`,
-  inventoryPollutants: {
-    NOX: "Óxidos de nitrógeno (NOx)",
-    SOX: "Óxidos de azufre (SOx)",
-    NH3: "Amoníaco",
-    NMVOC: "Compuestos orgánicos volátiles no metánicos",
-    CO: "Monóxido de carbono",
-    TSP: "Partículas en suspensión totales",
-    PM10: "Partículas PM10",
-    PM25: "Partículas PM2,5",
-    CH4: "Metano",
-  },
   // The names of the source are already in Spanish.
   sectors: { "TOTAL-TOTAL": "Total" },
   pollutants: {

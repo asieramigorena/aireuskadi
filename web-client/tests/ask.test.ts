@@ -22,10 +22,10 @@ const CARD: UnitCard = {
     reason: null,
     stations: [
       {
-        id: 7, code: "BI1", name: "Mazarredo", geometry: null, meteo_only: false, recent: true,
+        id: 7, name: "Mazarredo", meteo_only: false, recent: true,
         readings: ["NO2", "NOX"].map((pollutant) => ({
           pollutant, ts: "2026-11-25T08:00:00Z", value: 19, unit: "µg/m3", who_period: "24h" as const,
-          who_guideline_ugm3: 25, who_mean_ugm3: 15, who_samples: 24, who_ratio: 0.6,
+          who_guideline_ugm3: 25, who_samples: 24, who_ratio: 0.6,
         })),
       },
     ],

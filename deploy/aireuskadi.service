@@ -31,7 +31,7 @@ PrivateTmp=yes
 WorkingDirectory=/home/ubuntu/aireuskadi
 EnvironmentFile=/etc/aireuskadi/vault.env
 ExecStart=/usr/local/sbin/aireuskadi-fetch-secrets
-# .env has what is not secret (names, the images, the tunnel); the secrets come from /run.
+# .env has what is not secret (names, the images); the secrets come from /run.
 ExecStart=/usr/bin/docker compose --env-file .env --env-file /run/aireuskadi/secrets.env -f docker-compose.prod.yml up -d
 TimeoutStartSec=600
 

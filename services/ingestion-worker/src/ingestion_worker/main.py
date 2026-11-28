@@ -20,8 +20,9 @@ from sqlalchemy import Engine, create_engine
 
 from ingestion_worker.boundaries.run import run_boundaries
 from ingestion_worker.common.download import download
+from ingestion_worker.common.editions import newest_edition
 from ingestion_worker.eprtr.run import run_eprtr
-from ingestion_worker.inventory.run import edition_exists, newest_edition, run_inventory
+from ingestion_worker.inventory.run import edition_exists, run_inventory
 from ingestion_worker.jobs import default_jobs
 from ingestion_worker.measurements.run import run_measurements
 from ingestion_worker.scheduler import run_scheduler
@@ -79,8 +80,7 @@ def main(
         year = args.year or newest_edition(edition_exists, date.today().year)
         if year is None:
             raise SystemExit("no edition of the inventory found in the last years")
-        # By hand it always loads, also files that did not change: the job is the one that skips.
-        run_inventory(engine, year, fetch=fetch, skip_unchanged=False)
+        run_inventory(engine, year, fetch=fetch)
     else:
         run_scheduler(engine, default_jobs(engine, fetch=fetch), once=args.once)
     log.info("worker finished", extra={"command": args.command})

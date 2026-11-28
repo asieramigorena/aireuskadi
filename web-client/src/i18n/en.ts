@@ -41,6 +41,8 @@ export const en: Texts = {
   notEnoughData: "Not enough data",
   partialDay: (hours) => `${hours} of 24 hours`,
   hour: (day, month, time) => `${day} ${month}, ${time} UTC`,
+  day: (day, month, year) => `${day} ${month} ${year}`,
+  updatedOn: (day) => `Last updated: ${day}.`,
 
   closePanel: "Close the panel",
   loading: "Loading…",
@@ -70,14 +72,6 @@ export const en: Texts = {
   legendNote: "Columns: stations. Ground: mean of the stations of each municipality.",
   legendNoStationOrRatio: "No station or no ratio",
 
-  airPollutants: {
-    NO2: "Nitrogen dioxide",
-    PM25: "Particles PM2.5",
-    PM10: "Particles PM10",
-    O3: "Ozone",
-    SO2: "Sulphur dioxide",
-    CO: "Carbon monoxide",
-  },
   trendLink: "Trend",
   trendTableCaption: (year) => `Tonnes by sector in ${year}`,
   trendTitle: (pollutant, from, to) => `${pollutant} in the Basque Country, ${from}-${to}`,
@@ -86,7 +80,7 @@ export const en: Texts = {
   sectorsLabel: "Sectors",
   methaneTotalOnly: "Methane is published only as a total.",
   noInventory: "The inventory has no data of this pollutant.",
-  nfrParticlesNote: "In 2024 the NFR sectors of the total suspended particles do not add up to the published total.",
+  nfrParticlesNote: "In 2024 the NFR sectors of the total suspended particulates do not add up to the published total.",
 
   seriesButton: "See how it changed",
   seriesPollutantLabel: "Pollutant",
@@ -127,17 +121,6 @@ export const en: Texts = {
   questionWhoRatio: "What does the comparison with the WHO mean?",
   questionDensity: "What does t/km² mean?",
   questionPollutant: (name) => `What is ${name}?`,
-  inventoryPollutants: {
-    NOX: "Nitrogen oxides (NOx)",
-    SOX: "Sulphur oxides (SOx)",
-    NH3: "Ammonia",
-    NMVOC: "Non-methane volatile organic compounds",
-    CO: "Carbon monoxide",
-    TSP: "Total suspended particles",
-    PM10: "Particles PM10",
-    PM25: "Particles PM2.5",
-    CH4: "Methane",
-  },
   sectors: {
     "SNAP-01": "Combustion in energy and transformation industries",
     "SNAP-02": "Non-industrial combustion plants",
@@ -159,9 +142,21 @@ export const en: Texts = {
     "NFR-NA": "Without a SNAP equivalent",
     "TOTAL-TOTAL": "Total",
   },
-  // The API names the pollutants of the emissions in English; these are the ones that only the
-  // stations measure, which the API gives by their code.
+  // The same names as the API (the official ones of the E-PRTR register) for the pollutants that the
+  // page names itself, and the ones that only the stations measure; any other code takes the name
+  // that the API gives.
   pollutants: {
+    NO2: "Nitrogen dioxide",
+    PM25: "Particulate matter PM2.5",
+    PM10: "Particulate matter PM10",
+    O3: "Ozone",
+    SO2: "Sulphur dioxide",
+    CO: "Carbon monoxide",
+    NOX: "Oxides of nitrogen (NOx)",
+    SOX: "Oxides of sulphur (SOx)",
+    NMVOC: "Non-methane volatile organic compounds",
+    TSP: "Total suspended particulates",
+    CH4: "Methane",
     BENZENE: "Benzene",
     ETHYLBENZENE: "Ethylbenzene",
     H2S: "Hydrogen sulphide",

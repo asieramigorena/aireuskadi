@@ -18,9 +18,7 @@ export function withIndicators(boundaries: BoundaryCollection, indicators: UnitI
         properties: {
           code,
           name,
-          declared_t: found?.declared_t ?? null,
           t_km2: found?.t_km2 ?? null,
-          who_ratio: found?.who_ratio ?? null,
         },
       };
     }),

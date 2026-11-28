@@ -2,37 +2,37 @@
 // page: a relative URL, so that every call goes to the site that served the page and never to
 // another one.
 import type { SeriesRange } from "./series";
-import type { BoundaryCollection, Insight, Inventory, LlmChoice, StationSeries, Level, Point, PollutantName, StationCollection, UnitCard, UnitIndicators, UnitQuestion } from "./types";
+import type { BoundaryCollection, Edition, Insight, Inventory, LlmChoice, StationSeries, Level, Point, PollutantName, StationCollection, UnitCard, UnitIndicators, UnitQuestion } from "./types";
 import type { Language } from "./i18n/types";
-import { errorText } from "./format";
 import { texts } from "./i18n";
 import type { Selection } from "./router";
 
 const PREFIX = "/api/v1";
 
-/** A whole number from 1 to 9999, like the years that the address accepts (router.ts). */
-const isYear = (value: unknown): value is number =>
-  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 9999;
-
 /** Something that went wrong with a call. `status` is 0 when the gateway could not be reached. */
 export class ApiError extends Error {
   // The message is fixed (for the log): what the service says is not kept, because it is in English
-  // and could say things about the inside. The page speaks by the code (`errorText`).
+  // and could say things about the inside. The page speaks by the code (`failureText`).
   constructor(readonly status: number) {
     super(`The call failed with status ${status}.`);
     this.name = "ApiError";
   }
 }
 
-/** What the status line says when a load fails, in the language of the page: nothing for a call that
- * was cancelled (whoever cancelled it knows), words for the code of an error of the service (what
- * the gateway wrote is in English and is not shown), and a fixed text for anything else: the message
- * of an error of the code ("x is not iterable") says things about the inside and means nothing to the
- * person. */
+/** What the page says when a call fails, in the language of the page: nothing for a call that was
+ * cancelled (whoever cancelled it knows), and words for the code of an error of the service. What
+ * the gateway wrote is not shown: it is in English and can say things about the inside. A 422 is a
+ * pollutant or a year without data: the gateway says that the parameters are invalid, which tells a
+ * person nothing. Anything else (an error of the code, "x is not iterable") means nothing to the
+ * person either, and gets a fixed text. */
 export function failureText(error: unknown): string | null {
   if (error instanceof DOMException && error.name === "AbortError") return null;
-  if (error instanceof ApiError) return errorText(error.status);
-  return texts().serviceUnavailable;
+  const t = texts();
+  if (!(error instanceof ApiError)) return t.serviceUnavailable;
+  if (error.status === 422) return t.noDataForSelection;
+  if (error.status === 404) return t.notFound;
+  if (error.status === 0) return t.serviceUnreachable;
+  return t.serviceUnavailable;
 }
 
 export function createApi(fetchFn: typeof fetch = (...args) => fetch(...args)) {
@@ -69,10 +69,10 @@ export function createApi(fetchFn: typeof fetch = (...args) => fetch(...args)) {
     stations: (pollutant: string, signal?: AbortSignal) =>
       get<StationCollection>("/stations/latest", { pollutant }, signal),
     unit: (code: string, signal?: AbortSignal) => get<UnitCard>(`/units/${encodeURIComponent(code)}`, {}, signal),
-    /** The years that have emissions in the register, the oldest first: the years of the map. The
-     * newest becomes the year of the map and goes in its addresses, so only what can be a year. */
-    years: async (signal?: AbortSignal) =>
-      (await get<unknown[]>("/facilities/years", {}, signal)).filter(isYear),
+    /** The years that have emissions in the register, the oldest first: the years of the map. */
+    years: (signal?: AbortSignal) => get<number[]>("/facilities/years", {}, signal),
+    /** The day of the last update of each edition of the register, for the credit of the map. */
+    editions: (signal?: AbortSignal) => get<Edition[]>("/facilities/editions", {}, signal),
     /** The pollutants that have emissions in the register: the pollutants of the map. */
     pollutants: (signal?: AbortSignal) => get<PollutantName[]>("/facilities/pollutants", {}, signal),
     /** The trend of a pollutant in the inventory, by the sectors of a classification. */
@@ -100,10 +100,8 @@ export function createApi(fetchFn: typeof fetch = (...args) => fetch(...args)) {
       get<StationSeries>(`/stations/${id}/measurements`, { pollutant, from: range.from, to: range.to, interval: range.interval }, signal),
     /** The models that the key can use at the provider, for the list of the panel. The key only in a
      * header, as in the questions. */
-    models: async (provider: string, key: string, signal?: AbortSignal): Promise<string[]> => {
-      const body = await get<{ models: unknown[] }>("/llm/models", { provider }, signal, { "X-LLM-Key": key });
-      return body.models.filter((name): name is string => typeof name === "string");
-    },
+    models: async (provider: string, key: string, signal?: AbortSignal): Promise<string[]> =>
+      (await get<{ models: string[] }>("/llm/models", { provider }, signal, { "X-LLM-Key": key })).models,
     /** The name of the account that is logged in (the cookie, which the page cannot read), or null:
      * nobody, or the service could not say. */
     me: async (): Promise<string | null> => {
@@ -118,5 +116,3 @@ export function createApi(fetchFn: typeof fetch = (...args) => fetch(...args)) {
     },
   };
 }
-
-export type Api = ReturnType<typeof createApi>;

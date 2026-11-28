@@ -13,7 +13,7 @@ const boundaries: BoundaryCollection = {
   ],
 };
 
-const bilbao: UnitIndicators = { code: "48020", name: "Bilbao", declared_t: 12, t_km2: 0.3, who_ratio: 1.2 };
+const bilbao: UnitIndicators = { code: "48020", name: "Bilbao", t_km2: 0.3 };
 
 describe("the units of the map: the boundaries, once, and the indicators of the pollutant and the year", () => {
   test("each boundary takes the indicators of its code", () => {
@@ -22,7 +22,7 @@ describe("the units of the map: the boundaries, once, and the indicators of the 
     expect(units.features[0]).toEqual({
       type: "Feature",
       geometry: square,
-      properties: { code: "48020", name: "Bilbao", declared_t: 12, t_km2: 0.3, who_ratio: 1.2 },
+      properties: { code: "48020", name: "Bilbao", t_km2: 0.3 },
     });
   });
 
@@ -32,16 +32,14 @@ describe("the units of the map: the boundaries, once, and the indicators of the 
     expect(units.features[1].properties).toEqual({
       code: "01059",
       name: "Vitoria-Gasteiz",
-      declared_t: null,
       t_km2: null,
-      who_ratio: null,
     });
   });
 
   test("without indicators (the map of the air quality) every unit is there, with no data", () => {
     const units = withIndicators(boundaries, null);
 
-    expect(units.features.map((feature) => feature.properties.declared_t)).toEqual([null, null]);
+    expect(units.features.map((feature) => feature.properties.t_km2)).toEqual([null, null]);
     expect(units.features.map((feature) => feature.geometry)).toEqual([square, null]);
   });
 
@@ -53,7 +51,7 @@ describe("the units of the map: the boundaries, once, and the indicators of the 
     const units = withIndicators(boundaries, [{ ...bilbao, code: "99999" }]);
 
     expect(units.features.map((feature) => feature.properties.code)).toEqual(["48020", "01059"]);
-    expect(units.features[0].properties.declared_t).toBeNull();
+    expect(units.features[0].properties.t_km2).toBeNull();
   });
 
   test("the name is the one of the boundary, the indicators only bring numbers", () => {

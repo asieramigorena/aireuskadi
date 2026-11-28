@@ -29,7 +29,6 @@ const reading = (overrides: Partial<StationReading> = {}): StationReading => ({
   unit: "µg/m3",
   who_period: "24h",
   who_guideline_ugm3: 25,
-  who_mean_ugm3: 15,
   who_samples: 24,
   who_ratio: 0.6,
   ...overrides,
@@ -37,9 +36,7 @@ const reading = (overrides: Partial<StationReading> = {}): StationReading => ({
 
 const station = (overrides: Partial<UnitStation> = {}): UnitStation => ({
   id: 7,
-  code: "BI1",
   name: "Mazarredo",
-  geometry: { type: "Point", coordinates: [-2.93, 43.26] },
   meteo_only: false,
   recent: true,
   readings: [reading()],
@@ -117,9 +114,9 @@ describe("what the panel shows", () => {
       [...row.querySelectorAll("th, td")].map((cell) => cell.textContent),
     );
     expect(rows).toEqual([
-      ["Nitrogen oxides", "250 t", "6.7 t/km²", "No data"],
+      ["Oxides of nitrogen (NOx)", "250 t", "6.7 t/km²", "No data"],
       ["Carbon monoxide", "0 t", "0 t/km²", "0.4× the WHO guideline"],
-      ["Particles", "No data", "No data", "No data"],
+      ["Total suspended particulates", "No data", "No data", "No data"],
     ]);
   });
 
@@ -148,7 +145,7 @@ describe("what the panel shows", () => {
     show({ status: "card", card: card() });
 
     const marked = [...root.querySelectorAll("tbody tr[aria-current='true']")];
-    expect(marked.map((row) => row.querySelector("th")?.textContent)).toEqual(["Nitrogen oxides"]);
+    expect(marked.map((row) => row.querySelector("th")?.textContent)).toEqual(["Oxides of nitrogen (NOx)"]);
   });
 
   test("a year without emissions says so instead of showing an empty table", () => {
@@ -201,7 +198,7 @@ describe("the air quality of the unit", () => {
     const two = air({
       stations: [
         station({ readings: [reading(), reading({ pollutant: "PM10", value: 12, who_ratio: 0.27 })] }),
-        station({ id: 8, code: "BI2", name: "Kantauri", readings: [reading({ pollutant: "O3", value: 61, who_period: "8h", who_samples: null, who_ratio: 0.61 })] }),
+        station({ id: 8, name: "Kantauri", readings: [reading({ pollutant: "O3", value: 61, who_period: "8h", who_samples: null, who_ratio: 0.61 })] }),
       ],
     });
 
@@ -216,16 +213,16 @@ describe("the air quality of the unit", () => {
     ]);
     expect(rowsOf(blocks[0])).toEqual([
       ["Nitrogen dioxide", "19 µg/m³", "0.6× the WHO guideline"],
-      ["Particles PM10", "12 µg/m³", "0.27× the WHO guideline"],
+      ["Particulate matter PM10", "12 µg/m³", "0.27× the WHO guideline"],
     ]);
     expect(rowsOf(blocks[1])).toEqual([["Ozone", "61 µg/m³", "0.61× the WHO guideline"]]);
   });
 
-  test("a pollutant that the emissions of the unit name is shown with that name, and the value stays in one line", () => {
+  test("a pollutant of the stations is shown with its name, and the value stays in one line", () => {
     const readings = [reading({ pollutant: "TSP", value: 12 })];
     show({ status: "card", card: card({ air_quality: air({ stations: [station({ readings })] }) }) });
 
-    expect(rowsOf(section())[0][0]).toBe("Particles");
+    expect(rowsOf(section())[0][0]).toBe("Total suspended particulates");
     expect(section()?.querySelector("td .measure")?.textContent).toBe("12 µg/m³");
   });
 

@@ -1,8 +1,9 @@
 """The facilities of the E-PRTR register: the points of the map and the card of each one."""
 
+from datetime import date
 from typing import Annotated
 
-from aireuskadi_db import Facility, FacilityEmission, Municipality, Pollutant
+from aireuskadi_db import Facility, FacilityEmission, Municipality, Pollutant, SourceUpdate
 from aireuskadi_http import INVALID_REQUEST, NOT_FOUND
 from fastapi import APIRouter, Path
 from pydantic import BaseModel
@@ -51,6 +52,24 @@ def facility_years(session: SessionDep) -> list[int]:
     return list(session.scalars(query))
 
 
+class EditionOut(BaseModel):
+    year: int
+    updated_on: date
+
+
+@router.get("/facilities/editions")
+def facility_editions(session: SessionDep) -> list[EditionOut]:
+    """The date of the last update of each edition of the register, the oldest first, as its
+    catalog page says: the legal notice of Open Data Euskadi asks to mention it with the data. An
+    edition whose page has not been read yet is not in the list."""
+    query = (
+        select(SourceUpdate.edition, SourceUpdate.updated_on)
+        .where(SourceUpdate.source == "eprtr_air")
+        .order_by(SourceUpdate.edition)
+    )
+    return [EditionOut(year=year, updated_on=day) for year, day in session.execute(query)]
+
+
 class PollutantNameOut(BaseModel):
     code: str
     name: str
@@ -81,9 +100,8 @@ def facility_points(
     emitter first. The year has to be one that has ended and not earlier than the first year
     with data."""
     refuse_year_out_of_range(year, session)
-    # TODO: add Index(pollutant_code, year) to FacilityEmission in packages/db when the
-    # register grows: the primary key (facility_id, pollutant_code, year) cannot serve
-    # this lookup, so today it reads the whole table (fine at ~1,700 rows).
+    # TODO: an index (pollutant_code, year) on FacilityEmission when the register grows; today
+    # this reads the whole table (fine at ~1,700 rows).
     rows = session.execute(
         select(func.ST_X(Facility.geom), func.ST_Y(Facility.geom), FacilityEmission.amount_kg)
         .join(FacilityEmission, FacilityEmission.facility_id == Facility.id)

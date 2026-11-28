@@ -5,7 +5,7 @@ import { isLanguage, type Language } from "./i18n";
 
 /** `station` is the id of the station of the unit that is open in its panel, if the address says one:
  * a click on a station of the map of the air quality opens its unit with that station shown. */
-export type Route =
+type Route =
   | { name: "home" }
   | { name: "unit"; code: string; station: number | null }
   // The trend of the inventory 1990-2024 in the panel, by SNAP sectors or by NFR ones.
@@ -19,8 +19,8 @@ export type Classification = "SNAP" | "NFR";
 export type View = "emissions" | "air";
 
 export interface Selection {
-  /** The language that the person chose (`?lang=`). Absent: Basque (see pageLanguage in i18n). */
-  lang?: Language | null;
+  /** The language that the person chose (`?lang=`). Absent: Basque (see onState in main.ts). */
+  lang?: Language;
   view: View;
   pollutant: string;
   /** Of the emissions. The air quality is the latest value of each station: it has no year. */

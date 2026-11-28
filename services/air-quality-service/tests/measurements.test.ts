@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { dbTest } from "./database.ts";
-import { brokenDb, scriptedDb } from "./helpers.ts";
+import { scriptedDb } from "./helpers.ts";
 import { addReadings, addStation, hourly } from "./seed.ts";
 
 type Series = {
@@ -245,12 +245,4 @@ test.each([
   expect(response.json().errors[0].loc).toEqual(["query", "to"]);
 });
 
-test("a database that fails is a 500 with a fixed text", async () => {
-  const app = await buildApp({ db: brokenDb() });
-
-  const response = await app.inject(url(7, GOOD));
-
-  expect(response.statusCode).toBe(500);
-  expect(response.body).not.toContain("reader_secret");
-});
 

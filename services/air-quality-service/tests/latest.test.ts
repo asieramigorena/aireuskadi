@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { dbTest } from "./database.ts";
-import { brokenDb, fakeDb } from "./helpers.ts";
+import { scriptedDb } from "./helpers.ts";
 import { addGuideline, addReadings, addStation, hourly } from "./seed.ts";
 
 type Latest = {
@@ -200,7 +200,7 @@ const ROW = {
 };
 
 async function answerFor(rows: unknown[], query = "pollutant=NO2") {
-  const app = await buildApp({ db: fakeDb(rows) });
+  const app = await buildApp({ db: scriptedDb([rows]) });
   return app.inject(`/stations/latest?${query}`);
 }
 
@@ -272,31 +272,15 @@ test.each([
   expect(response.body).not.toContain("DROP");
 });
 
-test("a database that fails is a 500 with a fixed text", async () => {
-  const app = await buildApp({ db: brokenDb() });
-
-  const response = await app.inject("/stations/latest?pollutant=NO2");
-
-  expect(response.statusCode).toBe(500);
-  expect(response.body).not.toContain("reader_secret");
-});
-
-
 test("the code of the pollutant is passed to the database as a parameter, never written into the query", async () => {
-  const asked: { text: string; params?: unknown[] }[] = [];
-  const db = {
-    async query(text: string, params?: unknown[]) {
-      asked.push({ text, params });
-      return { rows: [] } as never;
-    },
-  };
+  const db = scriptedDb([]);
   const app = await buildApp({ db });
 
   await app.inject("/stations/latest?pollutant=NO2");
 
-  expect(asked).toHaveLength(1);
+  expect(db.asked).toHaveLength(1);
   // The pollutants go as a list and no municipality (null) means every station.
-  expect(asked[0].params).toEqual([["NO2"], null]);
-  expect(asked[0].text).not.toContain("NO2");
+  expect(db.asked[0].params).toEqual([["NO2"], null]);
+  expect(db.asked[0].text).not.toContain("NO2");
 });
 

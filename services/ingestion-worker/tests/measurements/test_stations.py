@@ -24,9 +24,9 @@ def collection(*features):
 
 
 def test_a_station_has_its_code_name_ine_code_of_the_municipality_and_position():
-    result = parse_stations(collection(feature()))
+    (station,), rejected = parse_stations(collection(feature()))
 
-    (station,) = result.accepted
+    assert rejected == 0
     assert (station.code, station.name) == ("83", "ELCIEGO")
     assert station.municipality_code == "01022"  # countyId 01 + municipalityId 022
     assert (station.longitude, station.latitude) == (-2.6195, 42.5182)  # GeoJSON is [lon, lat]
@@ -40,17 +40,15 @@ def test_a_station_without_position_municipality_or_id_is_rejected_logged_and_th
     no_id = feature(code="")
     good = feature(code="83")
 
-    with caplog.at_level("WARNING", logger="ingestion_worker.measurements.stations"):
-        result = parse_stations(collection(no_position, no_municipality, no_id, good))
+    stations, rejected = parse_stations(collection(no_position, no_municipality, no_id, good))
 
-    assert [s.code for s in result.accepted] == ["83"]
-    assert [(r.code, r.reason.split()[0]) for r in result.rejected] == [
+    assert ([s.code for s in stations], rejected) == (["83"], 3)
+    assert [(r.station, r.reason.split()[0]) for r in caplog.records] == [
         ("1", "position"),
         ("2", "municipality"),
         ("", "id"),
     ]
-    assert len(caplog.records) == 3
-    assert {r.getMessage() for r in caplog.records} == {"station rejected"}
+    assert {r.getMessage() for r in caplog.records} == {"row rejected"}
     assert {r.source for r in caplog.records} == {"stations"}
 
 

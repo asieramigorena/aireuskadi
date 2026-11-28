@@ -8,7 +8,7 @@ import time
 import pytest
 import redis
 from auth_service.main import create_app
-from auth_service.session import COOKIE
+from auth_service.session import COOKIE, Failures
 from fastapi.testclient import TestClient
 
 PASSWORD = "a-long-password-1"
@@ -111,15 +111,6 @@ def test_six_failures_of_an_unknown_name_are_a_429_like_the_ones_of_a_real_name(
 
     assert real.status_code == unknown.status_code == 429
     assert real.text == unknown.text
-
-
-def test_the_memory_of_the_failures_never_holds_more_than_its_limit(admin_client, monkeypatch):
-    # Names that are tried once and never again must not fill the memory: the oldest go first.
-    monkeypatch.setattr("auth_service.session.MAX_NAMES", 3)
-    for name in ("user1", "user2", "user3", "user4"):
-        log_in(admin_client, name, "wrong-password-1")
-
-    assert [name for _, name in admin_client.app.state.failures] == ["user2", "user3", "user4"]
 
 
 def test_the_failures_of_one_person_do_not_lock_the_account_for_another(
@@ -329,3 +320,14 @@ def test_with_redis_down_a_logout_still_counts_until_the_service_restarts(fake_a
         client.cookies.set(COOKIE, token)
 
         assert client.get("/me").status_code == 401
+
+
+def test_a_new_window_of_fifteen_minutes_forgets_the_failures():
+    now = [0.0]
+    failures = Failures(clock=lambda: now[0])
+    for _ in range(5):
+        failures.add(("203.0.113.7", "user1"))
+
+    assert failures.of(("203.0.113.7", "user1")) == 5
+    now[0] = 15 * 60
+    assert failures.of(("203.0.113.7", "user1")) == 0
