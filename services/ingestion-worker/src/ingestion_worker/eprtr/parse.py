@@ -2,10 +2,9 @@
 
 import csv
 import io
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-log = logging.getLogger(__name__)
+from ingestion_worker.common.runs import log_rejected
 
 
 @dataclass(frozen=True)
@@ -19,20 +18,6 @@ class Emission:
     facility_name: str
     activity: str
     year: int
-
-
-@dataclass(frozen=True)
-class RejectedRow:
-    row_number: int
-    nima: str
-    reason: str
-
-
-@dataclass
-class ParseResult:
-    accepted: list[Emission] = field(default_factory=list)
-    rejected: list[RejectedRow] = field(default_factory=list)
-    rows_read: int = 0
 
 
 REQUIRED_COLUMNS = (
@@ -71,26 +56,20 @@ def _problem(row: dict[str, str]) -> str | None:
 REPEATED = "repeated facility and pollutant: a larger amount of the same pair is kept"
 
 
-def _reject(result: ParseResult, row_number: int, nima: str, reason: str) -> None:
-    result.rejected.append(RejectedRow(row_number, nima, reason))
-    log.warning(
-        "row rejected",
-        extra={"source": "eprtr_air", "row_number": row_number, "nima": nima, "reason": reason},
-    )
-
-
-def parse_rows(text: str) -> ParseResult:
-    result = ParseResult()
+def parse_rows(text: str) -> tuple[list[Emission], int]:
+    """The emissions that can be loaded and how many rows were rejected. Every row is one or the
+    other, so the two together are the rows read."""
+    rejected = 0
     largest: dict[tuple[str, str], Emission] = {}  # for multiple appearances
     reader = csv.DictReader(io.StringIO(text), delimiter=";")
     missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
     if missing:
         raise ValueError(f"E-PRTR file is missing the columns: {', '.join(missing)}")
     for row_number, row in enumerate(reader, start=2):  # line 1 is the header
-        result.rows_read += 1
         reason = _problem(row)
         if reason:
-            _reject(result, row_number, row["NIMA"], reason)
+            rejected += 1
+            log_rejected("eprtr_air", reason, row_number=row_number, nima=row["NIMA"])
             continue
         emission = Emission(
             row["NIMA"],
@@ -110,9 +89,10 @@ def parse_rows(text: str) -> ParseResult:
         if kept is None:
             largest[key] = emission
         elif emission.amount_kg > kept.amount_kg:
-            _reject(result, kept.row_number, kept.nima, REPEATED)
+            rejected += 1
+            log_rejected("eprtr_air", REPEATED, row_number=kept.row_number, nima=kept.nima)
             largest[key] = emission
         else:
-            _reject(result, emission.row_number, emission.nima, REPEATED)
-    result.accepted = list(largest.values())
-    return result
+            rejected += 1
+            log_rejected("eprtr_air", REPEATED, row_number=emission.row_number, nima=emission.nima)
+    return list(largest.values()), rejected

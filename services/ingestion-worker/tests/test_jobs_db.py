@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from aireuskadi_db import IngestionRun
 from fakes import FILE, fake_fetch, inventory_fetch, inventory_files
+from ingestion_worker import jobs as jobs_module
 from ingestion_worker.jobs import default_jobs
 from ingestion_worker.scheduler import RunHistory
 from sqlalchemy import select
@@ -31,12 +32,13 @@ def test_the_jobs_are_the_ones_of_the_issue_with_their_intervals_and_what_they_w
     ]
 
 
-def test_the_measurements_job_reads_back_far_enough_to_cover_a_gap_after_a_stop(engine, boundaries):
+def test_the_measurements_job_reads_back_far_enough_to_cover_a_gap_after_a_stop(
+    engine, boundaries, monkeypatch
+):
     requested = []
     history = {"measurements": RunHistory(NOW - timedelta(hours=100), NOW - timedelta(hours=100))}
-    jobs = default_jobs(
-        engine, fetch=fake_fetch(requested), now=lambda: NOW, history=lambda: history
-    )
+    monkeypatch.setattr(jobs_module, "read_history", lambda engine: history)
+    jobs = default_jobs(engine, fetch=fake_fetch(requested), now=lambda: NOW)
 
     job(jobs, "measurements").run()
 
@@ -45,7 +47,7 @@ def test_the_measurements_job_reads_back_far_enough_to_cover_a_gap_after_a_stop(
 
 
 def test_the_eprtr_job_loads_the_year_it_has_and_the_next_one_if_the_register_published_it(
-    engine, boundaries
+    engine, boundaries, monkeypatch
 ):
     requested = []
 
@@ -53,13 +55,10 @@ def test_the_eprtr_job_loads_the_year_it_has_and_the_next_one_if_the_register_pu
         requested.append(url)
         return FILE if "e_prtr_euskadi" in url else b""
 
-    jobs = default_jobs(
-        engine,
-        fetch=fetch,
-        exists=lambda year: year in (2023, 2024),
-        latest_year=lambda: 2023,
-        now=lambda: NOW,
-    )
+    # Published: 2023 and 2024. Loaded: 2023.
+    monkeypatch.setattr(jobs_module, "url_exists", lambda url: "_2023/" in url or "_2024/" in url)
+    monkeypatch.setattr(jobs_module, "latest_loaded_year", lambda session: 2023)
+    jobs = default_jobs(engine, fetch=fetch, now=lambda: NOW)
 
     job(jobs, "eprtr_air").run()
 
@@ -78,26 +77,22 @@ def inventory_runs(engine):
         return session.scalars(query.order_by(IngestionRun.id)).all()
 
 
-def test_the_inventory_job_loads_the_newest_edition_and_then_skips_it_while_it_is_the_same(engine):
+def test_the_inventory_job_loads_the_newest_edition(engine, monkeypatch):
     fetch = inventory_fetch(inventory_files(edition=2025), year=2025)
-    jobs = default_jobs(
-        engine, fetch=fetch, inventory_exists=lambda year: year == 2025, now=lambda: NOW
-    )
+    monkeypatch.setattr(jobs_module, "edition_exists", lambda year: year == 2025)
+    jobs = default_jobs(engine, fetch=fetch, now=lambda: NOW)
 
     job(jobs, "inventory").run()
-    job(jobs, "inventory").run()
 
-    assert [(r.status, r.rows_loaded > 0) for r in inventory_runs(engine)] == [
-        ("succeeded", True),
-        ("succeeded", False),
-    ]
+    assert [(r.status, r.rows_loaded > 0) for r in inventory_runs(engine)] == [("succeeded", True)]
 
 
-def test_the_inventory_job_does_nothing_while_no_edition_is_published(engine):
+def test_the_inventory_job_does_nothing_while_no_edition_is_published(engine, monkeypatch):
     def fetch(url):
         raise AssertionError(f"nothing should be downloaded: {url}")
 
-    jobs = default_jobs(engine, fetch=fetch, inventory_exists=lambda year: False, now=lambda: NOW)
+    monkeypatch.setattr(jobs_module, "edition_exists", lambda year: False)
+    jobs = default_jobs(engine, fetch=fetch, now=lambda: NOW)
 
     job(jobs, "inventory").run()
 

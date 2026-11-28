@@ -5,19 +5,13 @@ guidelines (2021), not taken from the code, so that a mistyped value in the seed
 Skipped unless DATABASE_URL points to a database.
 """
 
-import os
 from decimal import Decimal
 
 import pytest
-from aireuskadi_db import WhoGuideline, migrate, seed_who_guidelines
+from aireuskadi_db import WhoGuideline, seed_who_guidelines
 from aireuskadi_db.schema import main
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-
-URL = os.environ.get("DATABASE_URL")
-
-pytestmark = pytest.mark.skipif(not URL, reason="DATABASE_URL is not set")
 
 # (pollutant, averaging period) -> ug/m3. The WHO publishes CO in mg/m3 (4 mg/m3); it is stored in
 # ug/m3 like everything else, and the 2021 edition has no annual value for O3, SO2 and CO.
@@ -38,16 +32,9 @@ CLEAR = text("DELETE FROM core.who_guideline WHERE edition = 2021")
 
 
 @pytest.fixture(autouse=True)
-def only_the_database_of_the_tests():
+def only_the_database_of_the_tests(engine):
     """These tests delete guidelines: never in the database that holds the real data."""
-    assert make_url(URL).database.endswith("_test"), "DATABASE_URL is not the test database"
-
-
-@pytest.fixture
-def engine():
-    engine = create_engine(URL)
-    migrate(engine)
-    return engine
+    assert engine.url.database.endswith("_test"), "DATABASE_URL is not the test database"
 
 
 @pytest.fixture
@@ -95,7 +82,6 @@ def clear_for_real(engine):
 
 
 def test_the_command_that_prepares_the_database_loads_them_too(monkeypatch, engine):
-    monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.delenv("POSTGRES_READER_USER", raising=False)
     monkeypatch.delenv("POSTGRES_READER_PASSWORD", raising=False)
     # The command commits, and other tests (the ones of the role) run it too and leave the rows:

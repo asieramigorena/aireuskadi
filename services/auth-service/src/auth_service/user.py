@@ -24,9 +24,7 @@ from auth_service.session import (
     current_user,
     from_this_site,
     read_token,
-    recent_failures,
     redirect,
-    remember_failure,
 )
 from auth_service.texts import with_language
 
@@ -70,15 +68,14 @@ def login(request: Request, username: Annotated[str, Form()], password: Annotate
     # only themselves, never the account for everyone else. Any name counts, real or not.
     who = (request.headers.get("x-person", "")[:64], username)
 
-    recent = recent_failures(failures, who)
-    if len(recent) >= MAX_FAILURES:
+    if failures.of(who) >= MAX_FAILURES:
         logger.warning("login refused: too many failures")
         # A person sees the login page with the reason in their language, not a JSON document.
         page = login_page(request, "too_many", None)
         page.status_code = HTTPStatus.TOO_MANY_REQUESTS
         return page
     # Counted before the password is checked (bcrypt is slow), and for any name, real or not.
-    remember_failure(failures, who, recent)
+    failures.add(who)
 
     # Accounts.authenticate takes the same time for an unknown name, a wrong password or a
     # password too long for bcrypt (Security fix by Claude, audits 2026-11-15 and 2026-11-25).
@@ -88,7 +85,7 @@ def login(request: Request, username: Annotated[str, Form()], password: Annotate
         logger.warning("login failed")
         return redirect(with_language("/user?error=1", request))
 
-    failures.pop(who, None)
+    failures.forget(who)
     logger.info("login ok", extra={"username": user.username})
     # An admin goes to the panel; anyone else back to the map.
     return logged_in(request, user, "/admin" if user.is_admin else "/")

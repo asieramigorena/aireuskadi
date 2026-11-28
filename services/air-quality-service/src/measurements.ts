@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "./db.ts";
 import { INVALID_REQUEST, NOT_FOUND, invalidParameter, problem } from "./problems.ts";
 import { ATTRIBUTION } from "./stations.ts";
-import { KNOWN_UNIT, MIN_HOURS_FOR_A_MEAN, TO_UGM3 } from "./units.ts";
+import { KNOWN_UNIT, MIN_HOURS_FOR_A_MEAN, TO_UGM3, pollutantQuery, round } from "./units.ts";
 
 // A series cannot be as long as the caller wants: an hourly one is at most 31 days (744 points)
 // and a daily one at most 366 days (one year), which is what a chart can draw and keeps each
@@ -37,8 +37,6 @@ const DAILY = `
     AND m.ts >= $3 AND m.ts < $4 AND ${KNOWN_UNIT}
   GROUP BY 1
   ORDER BY 1`;
-
-const round = (value: string) => Math.round(Number(value) * 1000) / 1000;
 
 const series = {
   type: "object",
@@ -100,7 +98,7 @@ export async function measurementRoutes(app: FastifyInstance, { db }: { db: Db }
           type: "object",
           required: ["pollutant", "from", "to"],
           properties: {
-            pollutant: { type: "string", pattern: "^[A-Z0-9_]+$", maxLength: 20, description: "Code of the pollutant: NO2, PM10, O3..." },
+            pollutant: pollutantQuery,
             from: { type: "string", format: "date-time", description: "Start of the range, included. ISO 8601 with a time zone; a `+` in an offset has to be written as %2B in the URL. With `interval=day` the first day is a whole UTC day that can be partial: it has only the hours from `from`, and `coverage_ok` says so." },
             to: { type: "string", format: "date-time", description: "End of the range, not included. At most 31 days after `from` for `hour`, 366 for `day`. With `interval=day` the last day can be partial too." },
             interval: { type: "string", enum: ["hour", "day"], default: "hour" },
@@ -132,11 +130,11 @@ export async function measurementRoutes(app: FastifyInstance, { db }: { db: Db }
         interval === "hour"
           ? (await db.query<{ ts: Date; ugm3: string }>(HOURLY, params)).rows.map((row) => ({
               ts: row.ts.toISOString(),
-              value: round(row.ugm3),
+              value: round(Number(row.ugm3), 3),
             }))
           : (await db.query<{ day: Date; ugm3: string; hours: string }>(DAILY, params)).rows.map((row) => ({
               ts: row.day.toISOString(),
-              value: round(row.ugm3),
+              value: round(Number(row.ugm3), 3),
               hours: Number(row.hours),
               coverage_ok: Number(row.hours) >= MIN_HOURS_FOR_A_MEAN,
             }));

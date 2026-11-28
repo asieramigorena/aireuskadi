@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { dbTest } from "./database.ts";
-import { brokenDb, fakeDb } from "./helpers.ts";
+import { brokenDb, scriptedDb } from "./helpers.ts";
 import { addMunicipality, addStation } from "./seed.ts";
 
 type Collection = {
@@ -61,7 +61,7 @@ const ROW = {
 };
 
 async function answerFor(rows: unknown[]) {
-  const app = await buildApp({ db: fakeDb(rows) });
+  const app = await buildApp({ db: scriptedDb([rows]) });
   return (await app.inject("/stations")).json() as Collection;
 }
 
@@ -93,7 +93,7 @@ test("a row becomes a feature with exactly the properties of the contract", asyn
 });
 
 test("without stations the answer is an empty list, not an error", async () => {
-  const app = await buildApp({ db: fakeDb([]) });
+  const app = await buildApp({ db: scriptedDb([]) });
 
   const response = await app.inject("/stations");
 

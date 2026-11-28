@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLanguage } from "../src/i18n";
 import { renderPanel } from "../src/panel";
 import { ApiError } from "../src/api";
-import { focusedTrendControl, loadTrend, restoreTrendFocus, trendSeries } from "../src/trend";
+import { focusedControl, restoreFocus } from "../src/dom";
+import { loadTrend, trendSeries } from "../src/trend";
 import type { Inventory } from "../src/types";
 
 const SELECTION = { view: "emissions" as const, pollutant: "NOX", year: 2023 };
 
 const inventory = (overrides: Partial<Inventory> = {}): Inventory => ({
   attribution: "Eusko Jaurlaritza / Gobierno Vasco (Open Data Euskadi, CC BY 4.0)",
-  pollutant: "NOX",
-  unit: "t",
+  updated_on: null,
   classification: "SNAP",
   series: [
     { sector: { code: "01", name: "Combustión en la producción" }, year: 1990, value: 100 },
@@ -62,9 +62,17 @@ describe("the trend in the panel", () => {
   test("says what it shows, from the first year to the last, with the total of each", () => {
     show(inventory());
 
-    expect(root.querySelector("h2")?.textContent).toContain("Nitrogen oxides");
+    expect(root.querySelector("h2")?.textContent).toContain("Oxides of nitrogen (NOx)");
     expect(root.querySelector("canvas")?.getAttribute("aria-label")).toBe("From 100 t in 1990 to 100 t in 1991.");
     expect(root.textContent).toContain("CC BY 4.0");
+  });
+
+  test("the credit says the last update of the edition, as the legal notice of Open Data Euskadi asks", () => {
+    show(inventory({ updated_on: "2026-09-02" }));
+
+    expect(root.querySelector(".credit")?.textContent).toBe(
+      "Eusko Jaurlaritza / Gobierno Vasco (Open Data Euskadi, CC BY 4.0). Last updated: 2 Sep 2026.",
+    );
   });
 
   test("the pollutant can be chosen among the ones of the inventory, and choosing one navigates to its trend", () => {
@@ -89,16 +97,16 @@ describe("the trend in the panel", () => {
   });
 
   test("methane has no sectors: there is no choice of them, and it says so", () => {
-    show(inventory({ pollutant: "CH4", classification: "TOTAL" }), "SNAP", "CH4");
+    show(inventory({ classification: "TOTAL" }), "SNAP", "CH4");
 
     expect(root.querySelectorAll("a.sectors")).toHaveLength(0);
     expect(root.textContent).toContain("Methane is published only as a total.");
   });
 
   test("the NFR sectors of the particles in 2024 do not add up to the published total, and it is said", () => {
-    show(inventory({ pollutant: "TSP", classification: "NFR" }), "NFR", "TSP");
+    show(inventory({ classification: "NFR" }), "NFR", "TSP");
 
-    expect(root.textContent).toContain("In 2024 the NFR sectors of the total suspended particles do not add up to the published total.");
+    expect(root.textContent).toContain("In 2024 the NFR sectors of the total suspended particulates do not add up to the published total.");
   });
 
   test("a pollutant that the inventory does not have says so, and the list lets choose another", () => {
@@ -129,21 +137,22 @@ describe("the keyboard in the trend", () => {
   test("the control that had the focus has it again after the panel is drawn again", () => {
     show(inventory());
     (root.querySelector("select") as HTMLSelectElement).focus();
-    const which = focusedTrendControl(root);
+    const which = focusedControl(root);
 
     show(inventory());
-    restoreTrendFocus(root, which);
+    restoreFocus(root, which);
 
     expect(document.activeElement).toBe(root.querySelector("select"));
   });
 
   test("after choosing the sectors, the focus is on the ones that are shown now", () => {
     show(inventory(), "SNAP");
-    (root.querySelector("a.sectors") as HTMLAnchorElement).focus();
-    const which = focusedTrendControl(root);
+    // The link of the NFR sectors is the one that is chosen: the keyboard is on it.
+    root.querySelectorAll<HTMLAnchorElement>("a.sectors")[1].focus();
+    const which = focusedControl(root);
 
     show(inventory(), "NFR");
-    restoreTrendFocus(root, which);
+    restoreFocus(root, which);
 
     expect(document.activeElement).toBe(root.querySelector("a.sectors[aria-current='true']"));
   });

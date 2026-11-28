@@ -80,10 +80,6 @@ Anyone can sign up at <http://127.0.0.1:8080/user> and ask a language model abou
 panel of a municipality, with their own key (Groq, OpenRouter, Gemini, Mistral, Ollama, OpenAI): the
 key stays in the tab and is never kept.
 
-To show your own copy on the internet, `tunnel/` has a Tailscale Funnel that publishes only the
-gateway. Put an auth key in `TS_AUTHKEY` of `.env` and run
-`docker compose --profile tunnel up -d tunnel` (`docker compose stop tunnel` turns it off).
-
 To stop it all: `docker compose --profile '*' down` (add `-v` to delete the data too).
 
 ## Credits

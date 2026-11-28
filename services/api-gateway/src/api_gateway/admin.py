@@ -2,7 +2,7 @@
 the admins are made by the auth service. The gateway passes the requests on with our cookie only,
 and gives back the answer as it is: the HTML, the cookie that the login sets, the redirects.
 
-It also says who the cookie is (session_name), for the questions to the language model.
+It also says who the cookie is (who_is), for Grafana and the questions to the language model.
 """
 
 from http import HTTPStatus
@@ -46,9 +46,10 @@ async def small_body(request: Request) -> bytes | None:
     return body
 
 
-async def session_name(request: Request) -> str | None:
-    """The name of the account of the cookie, as the auth service says (it reads the account
-    every time, so a deleted one is out at once), or None: no cookie, a bad one, or no service."""
+async def who_is(request: Request) -> dict | None:
+    """Who the cookie is, as the auth service says: {"username": ..., "is_admin": ...}, or None
+    (no cookie, a bad one, or no service). The auth service reads the account every time, so a
+    deleted account or a removed admin is out at once."""
     cookie = our_cookie(request)
     auth = getattr(request.app.state, "auth", None)
     if not cookie or auth is None:
@@ -56,9 +57,9 @@ async def session_name(request: Request) -> str | None:
     try:
         answer = await auth.get("/me", headers=cookie)
         if answer.status_code == 200:
-            name = answer.json()["username"]
-            if isinstance(name, str):
-                return name
+            user = answer.json()
+            if isinstance(user["username"], str):
+                return {"username": user["username"], "is_admin": user.get("is_admin") is True}
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         pass  # not the answer of a working auth service: nobody
     return None

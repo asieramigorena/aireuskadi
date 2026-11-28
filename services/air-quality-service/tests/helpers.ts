@@ -1,17 +1,5 @@
 import type { Db } from "../src/db.ts";
 
-/** A database that answers with the rows it is given and remembers what it was asked. */
-export function fakeDb(rows: unknown[] = []): Db & { asked: string[] } {
-  const asked: string[] = [];
-  return {
-    asked,
-    async query(text: string) {
-      asked.push(text);
-      return { rows } as { rows: never[] };
-    },
-  };
-}
-
 /** A database that fails the way a lost connection does, with a message that must not reach a client. */
 export function brokenDb(message = 'password authentication failed for user "reader_secret"'): Db {
   return {
@@ -31,7 +19,8 @@ export function logSink() {
   };
 }
 
-/** A database that answers each query with the next list of rows, and remembers the questions. */
+/** A database that answers each query with the next list of rows (none when the list runs out),
+ * and remembers the questions. */
 export function scriptedDb(answers: unknown[][]): Db & { asked: { text: string; params?: unknown[] }[] } {
   const asked: { text: string; params?: unknown[] }[] = [];
   let next = 0;

@@ -91,6 +91,12 @@ async def facility_years(request: Request):
     return await ask(request, "emissions", "/facilities/years")
 
 
+# The date of the last update of each edition, for the credit of the map.
+@router.get("/facilities/editions")
+async def facility_editions(request: Request):
+    return await ask(request, "emissions", "/facilities/editions")
+
+
 @router.get("/facilities/pollutants")
 async def facility_pollutants(request: Request):
     return await ask(request, "emissions", "/facilities/pollutants")

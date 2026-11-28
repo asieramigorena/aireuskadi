@@ -1,13 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { buildApp } from "../src/app.ts";
-import { fakeDb, logSink } from "./helpers.ts";
+import { logSink, scriptedDb } from "./helpers.ts";
 
 // The dashboards of Grafana read these lines with `| json | level=~"ERROR|CRITICAL"`,
 // `{{.logger}}`, `{{.message}}`: the keys have to be the ones of the Python services.
 
 test("a request leaves one line with the keys of the Python services", async () => {
   const sink = logSink();
-  const app = await buildApp({ db: fakeDb(), logStream: sink.stream, logLevel: "info" });
+  const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream, logLevel: "info" });
 
   await app.inject("/nothing-here");
 
@@ -33,7 +33,7 @@ test("a request leaves one line with the keys of the Python services", async () 
 
 test("the query string and the headers never reach the log", async () => {
   const sink = logSink();
-  const app = await buildApp({ db: fakeDb(), logStream: sink.stream, logLevel: "info" });
+  const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream, logLevel: "info" });
 
   await app.inject({
     url: "/nothing-here?token=abc123&name=typed-by-somebody",
@@ -49,11 +49,11 @@ test("the query string and the headers never reach the log", async () => {
 
 test("the checks of the compose, which come every few seconds, are only in the log at DEBUG", async () => {
   const quiet = logSink();
-  await (await buildApp({ db: fakeDb(), logStream: quiet.stream, logLevel: "info" })).inject("/health");
+  await (await buildApp({ db: scriptedDb([]), logStream: quiet.stream, logLevel: "info" })).inject("/health");
   expect(quiet.lines).toEqual([]);
 
   const verbose = logSink();
-  await (await buildApp({ db: fakeDb(), logStream: verbose.stream, logLevel: "debug" })).inject("/health");
+  await (await buildApp({ db: scriptedDb([]), logStream: verbose.stream, logLevel: "debug" })).inject("/health");
   expect(verbose.records()).toHaveLength(1);
   expect(verbose.records()[0]).toMatchObject({ level: "DEBUG", path: "/health", status: 200 });
 });
@@ -62,7 +62,7 @@ test("the level comes from LOG_LEVEL, as in the Python services", async () => {
   vi.stubEnv("LOG_LEVEL", "DEBUG");
   try {
     const sink = logSink();
-    const app = await buildApp({ db: fakeDb(), logStream: sink.stream });
+    const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream });
 
     await app.inject("/health");
 
@@ -83,7 +83,7 @@ test.each([
   vi.stubEnv("LOG_LEVEL", value);
   try {
     const sink = logSink();
-    const app = await buildApp({ db: fakeDb(), logStream: sink.stream });
+    const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream });
 
     await app.inject("/nothing-here");
 
@@ -95,7 +95,7 @@ test.each([
 
 test("the credentials of a URL in the reason of a failure are hidden, and a long reason is cut", async () => {
   const sink = logSink();
-  const app = await buildApp({ db: fakeDb(), logStream: sink.stream, logLevel: "info" });
+  const app = await buildApp({ db: scriptedDb([]), logStream: sink.stream, logLevel: "info" });
   app.get("/boom", async () => {
     throw new Error("could not connect to postgresql://reader:SecretPass9@db-host:5432/aireuskadi " + "x".repeat(20_000));
   });

@@ -11,6 +11,11 @@ import zipfile
 from pathlib import Path
 
 import geopandas as gpd
+from ingestion_worker.boundaries.layers import (
+    district_records,
+    municipality_records,
+    territory_records,
+)
 from shapely.geometry import Polygon, box
 
 # --- E-PRTR register (aire_eprtr.csv)
@@ -44,6 +49,28 @@ FILE = "\r\n".join(
 # --- GeoEuskadi boundaries (three zipped shapefiles)
 
 SQUARE = box(495_000, 4_700_000, 505_000, 4_710_000)
+
+
+def layers(name="Testville"):
+    """The three boundary layers with one place each. Their codes do not exist in the real data,
+    so a test can never clash with loaded boundaries."""
+
+    def layer(**columns):
+        return gpd.GeoDataFrame(columns, geometry=[SQUARE], crs="EPSG:25830")
+
+    return (
+        territory_records(layer(TERRITORIO=["TEST"], PRO_PROV=["99"])),
+        district_records(layer(COMARCA=["TEST DISTRICT"], COM_PROV=["99"], COM_COM=["01"])),
+        municipality_records(
+            layer(
+                NOMBRE_TOP=[name],
+                EUSTAT=["99001"],
+                MUN_PROV=["99"],
+                MUN_COMR=["01"],
+                MUN_MUNI=["1"],
+            )
+        ),
+    )
 
 
 def shapefile_zip(**columns) -> bytes:
@@ -284,11 +311,22 @@ def inventory_files(
     return capv_book, snap_book, nfr_book
 
 
+# What the catalog page of a dataset of Open Data Euskadi shows, reduced: the date of creation comes
+# first, then the one of the last update.
+CATALOG_PAGE = (
+    "<li><span>Fecha de creaci&#243;n</span> <b>20/03/2025</b></li>"
+    "<li><span>Fecha de actualizaci&#243;n</span> <b>28/09/2026</b></li>"
+    "<li><span>Fecha de inicio de datos</span> <b>01/01/2023</b></li>"
+)
+
+
 def inventory_fetch(files: tuple[bytes, bytes, bytes], year: int = 1991):
-    """A fetch that gives the three files of the edition `year` and refuses any other url."""
-    from ingestion_worker.inventory.run import FILES, file_url
+    """A fetch that gives the three files of the edition `year` and its catalog page, and refuses
+    any other url."""
+    from ingestion_worker.inventory.run import CATALOG_URL, FILES, file_url
 
     pages = {file_url(name, year): data for name, data in zip(FILES, files, strict=True)}
+    pages[CATALOG_URL.format(year=year)] = CATALOG_PAGE.encode()
 
     def fetch(url):
         if url not in pages:

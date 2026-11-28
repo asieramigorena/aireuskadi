@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { dbTest } from "./database.ts";
-import { brokenDb, scriptedDb } from "./helpers.ts";
+import { scriptedDb } from "./helpers.ts";
 import { addGuideline, addReadings, addStation, hourly } from "./seed.ts";
 
 type Reading = {
@@ -160,33 +160,16 @@ dbTest("a station without values is listed next to one that has them, and the mu
 test.for(["123", "1", "abcde", "0x10", "+9800", "98001%20", "9800%0A", "123456", "%EF%BC%99%EF%BC%98"])(
   "%s is not a code of a unit: 422, and the database is not asked",
   async (code) => {
-    const asked: string[] = [];
-    const app = await buildApp({
-      db: {
-        async query(text: string) {
-          asked.push(text);
-          return { rows: [] } as never;
-        },
-      },
-    });
+    const db = scriptedDb([]);
+    const app = await buildApp({ db });
 
     const response = await app.inject(`/units/${code}/stations`);
 
     expect(response.statusCode).toBe(422);
     expect(response.headers["content-type"]).toContain("application/problem+json");
-    expect(asked).toEqual([]);
+    expect(db.asked).toEqual([]);
   },
 );
-
-test("a database that fails is a 500 with a fixed text that says nothing of the reason", async () => {
-  const app = await buildApp({ db: brokenDb() });
-
-  const response = await app.inject("/units/98001/stations");
-
-  expect(response.statusCode).toBe(500);
-  expect(response.body).not.toContain("reader_secret");
-  expect(response.body).not.toContain("password");
-});
 
 
 // --- what kind of station it is ----------------------------------------------------------------

@@ -2,9 +2,6 @@
 # context (the service needs packages/http, packages/logger and uv.lock, and the page needs
 # web-client, which live outside this folder):
 #   docker compose build api-gateway
-# It is not called "Dockerfile" on purpose: deploy-pro.yml builds a file with that exact name using its
-# own folder as context, and a file called <name>.Dockerfile in a folder of services/ using the root
-# of the repository as context, which is what this one needs.
 
 # Stage 1: compile the web page (tsc checks the types, Vite makes web-client/dist).
 # The base image by its digest: a tag can be published again.

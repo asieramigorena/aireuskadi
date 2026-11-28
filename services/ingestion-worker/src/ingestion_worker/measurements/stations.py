@@ -1,10 +1,9 @@
 """Stations of the Basque air quality network (api.euskadi.eus/air-quality/stations)."""
 
 import json
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-log = logging.getLogger(__name__)
+from ingestion_worker.common.runs import log_rejected
 
 
 @dataclass(frozen=True)
@@ -14,18 +13,6 @@ class StationRecord:
     municipality_code: str  # INE code: countyId + municipalityId
     longitude: float
     latitude: float
-
-
-@dataclass(frozen=True)
-class RejectedStation:
-    code: str
-    reason: str
-
-
-@dataclass
-class StationsResult:
-    accepted: list[StationRecord] = field(default_factory=list)
-    rejected: list[RejectedStation] = field(default_factory=list)
 
 
 def _problem(properties: dict, geometry: dict | None) -> str | None:
@@ -40,8 +27,10 @@ def _problem(properties: dict, geometry: dict | None) -> str | None:
     return None
 
 
-def parse_stations(text: str) -> StationsResult:
-    result = StationsResult()
+def parse_stations(text: str) -> tuple[list[StationRecord], int]:
+    """The stations that can be loaded and how many were rejected."""
+    accepted = []
+    rejected = 0
     document = json.loads(text)
     if not isinstance(document, dict) or "features" not in document:
         raise ValueError("the stations document has no `features`: the format of the API changed?")
@@ -49,16 +38,12 @@ def parse_stations(text: str) -> StationsResult:
         properties = feature["properties"]
         reason = _problem(properties, feature.get("geometry"))
         if reason:
-            code = properties.get("id") or ""
-            result.rejected.append(RejectedStation(code, reason))
-            log.warning(
-                "station rejected",
-                extra={"source": "stations", "station": code, "reason": reason},
-            )
+            rejected += 1
+            log_rejected("stations", reason, station=properties.get("id") or "")
             continue
         location = properties["location"]
         longitude, latitude = feature["geometry"]["coordinates"]
-        result.accepted.append(
+        accepted.append(
             StationRecord(
                 properties["id"],
                 properties["name"],
@@ -67,4 +52,4 @@ def parse_stations(text: str) -> StationsResult:
                 latitude,
             )
         )
-    return result
+    return accepted, rejected

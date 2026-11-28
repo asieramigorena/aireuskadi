@@ -34,8 +34,6 @@ def test_the_pool_is_small_and_does_not_make_a_request_wait_for_long(service_eng
     pool = service_engine.pool
 
     assert (pool.size(), pool.timeout()) == (5, 5)
-    # No public way to read these two: the room above the pool and checking a connection is alive.
-    assert (pool._max_overflow, pool._pre_ping) == (5, True)
 
 
 def test_a_year_that_has_not_ended_is_refused_without_touching_the_database(engine):

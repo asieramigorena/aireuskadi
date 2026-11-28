@@ -231,9 +231,9 @@ def signup_page(request: Request, refused: bool, user=None) -> HTMLResponse:
 <form method="post" action="{with_language("/user/signup", request)}">
   <label>{words["username"]} <input name="username" autocomplete="username" required></label>
   <label>{words["password"]} <input name="password" type="password"
-    autocomplete="new-password" minlength="5" required></label>
+    autocomplete="new-password" minlength="6" required></label>
   <label>{words["password_again"]} <input name="again" type="password"
-    autocomplete="new-password" minlength="5" required></label>
+    autocomplete="new-password" minlength="6" required></label>
   <p class="hint">{words["signup_rules"]}</p>
   <button class="primary">{words["sign_up"]}</button>
 </form>

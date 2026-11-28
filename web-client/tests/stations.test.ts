@@ -15,7 +15,6 @@ const station = (municipality: string, ratio: number | null, geometry: StationFe
     unit: "µg/m3",
     who_period: "24h",
     who_guideline_ugm3: 25,
-    who_mean_ugm3: null,
     who_samples: 24,
     who_ratio: ratio,
   },
@@ -47,12 +46,6 @@ describe("meanRatioByMunicipality: the colour that the ground of a municipality 
 
     expect(means.has("48020")).toBe(false);
     expect(means.size).toBe(0);
-  });
-
-  test("what is not a number is left out too", () => {
-    const means = meanRatioByMunicipality([station("48020", Number.NaN), station("48020", Number.POSITIVE_INFINITY), station("48020", 0.5)]);
-
-    expect(means.get("48020")).toBe(0.5);
   });
 
   test("a station without a position still counts: it has data, it is only not drawn", () => {

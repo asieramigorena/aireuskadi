@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from aireuskadi_db import Measurement, Station
-from conftest import layers
+from fakes import layers
 from ingestion_worker.boundaries.layers import load_boundaries
 from ingestion_worker.common.pollutants import seed_pollutants
 from ingestion_worker.measurements.load import load_measurements, load_stations, mark_meteo_only
@@ -33,7 +33,7 @@ def test_a_station_is_stored_with_its_municipality_and_position_and_an_unknown_m
     known = station(code="T-1", lon=-3.0, lat=42.5)
     unknown = station(code="T-2", municipality="99999")
 
-    with caplog.at_level("WARNING", logger="ingestion_worker.measurements.load"):
+    with caplog.at_level("WARNING", logger="ingestion_worker.common.runs"):
         rejected = load_stations(session, [known, unknown])
 
     stored = session.scalar(select(Station).where(Station.code == "T-1"))
@@ -44,14 +44,14 @@ def test_a_station_is_stored_with_its_municipality_and_position_and_an_unknown_m
     assert (
         session.scalar(select(func.count()).select_from(Station).where(Station.code == "T-2")) == 0
     )
-    (row,) = rejected
-    assert (row.code, "99999" in row.reason) == ("T-2", True)
+    assert rejected == 1
     (record,) = caplog.records
     assert (record.getMessage(), record.source, record.station) == (
-        "station rejected",
+        "row rejected",
         "stations",
         "T-2",
     )
+    assert "99999" in record.reason
 
 
 def test_loading_a_station_again_keeps_one_row_with_the_latest_data(session, reference):
@@ -101,12 +101,13 @@ def test_a_measurement_of_an_unknown_station_or_pollutant_is_rejected_and_logged
     no_station = reading(station="T-404")
     no_pollutant = reading(pollutant="UNOBTAINIUM")
 
-    with caplog.at_level("WARNING", logger="ingestion_worker.measurements.load"):
+    with caplog.at_level("WARNING", logger="ingestion_worker.common.runs"):
         rejected = load_measurements(session, [good, no_station, no_pollutant])
 
     assert [float(m.value) for m in stored(session, station_id=good_station_id(session))] == [18.0]
+    assert rejected == 2
     assert [
-        (r.station_code, "station" in r.reason or "pollutant" in r.reason) for r in rejected
+        (r.station, "station" in r.reason or "pollutant" in r.reason) for r in caplog.records
     ] == [
         ("T-404", True),
         ("T-1", True),
@@ -140,7 +141,7 @@ def test_a_load_of_twelve_thousand_values_is_split_so_it_does_not_hit_the_parame
 
     rejected = load_measurements(session, records)
 
-    assert rejected == []
+    assert rejected == 0
     count = session.scalar(
         select(func.count())
         .select_from(Measurement)

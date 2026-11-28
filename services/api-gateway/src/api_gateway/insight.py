@@ -15,7 +15,7 @@ import httpx
 from aireuskadi_http import problem
 from fastapi import APIRouter, Header, Path, Query, Request, Response
 
-from api_gateway.admin import session_name
+from api_gateway.admin import who_is
 from api_gateway.rate_limit import person_of
 from api_gateway.routes import UNIT_CODE, ask, compose_card, json_or_none
 
@@ -158,9 +158,10 @@ async def answer(
 async def llm_headers(request: Request, provider: str, model: str, key: str) -> dict | None:
     """What the insight service needs to ask the model for this person, in headers (never in the
     body, never logged), or None without a session: only someone logged in can ask."""
-    account = await session_name(request)
-    if account is None:
+    who = await who_is(request)
+    if who is None:
         return None
+    account = who["username"]
     return {
         "X-LLM-Provider": provider,
         "X-LLM-Model": model,
@@ -232,9 +233,10 @@ async def general_insight(
 async def llm_models(request: Request, provider: Provider, x_llm_key: LlmKey):
     """The models that the key of the person can use at the provider, for the list of the panel.
     Not kept: the list depends on the key."""
-    account = await session_name(request)
-    if account is None:
+    who = await who_is(request)
+    if who is None:
         return problem(HTTPStatus.UNAUTHORIZED, NOT_LOGGED_IN)
+    account = who["username"]
     # The account too: the insight service counts the lists of each one.
     headers = {"X-LLM-Provider": provider, "X-LLM-Key": x_llm_key, "X-Account": account}
     if not key_try_allowed(request):

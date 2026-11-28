@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "./db.ts";
 import { INVALID_REQUEST, NOT_FOUND, invalidParameter, problem } from "./problems.ts";
 import { ATTRIBUTION } from "./stations.ts";
-import { KNOWN_UNIT, MIN_COVERAGE, TO_UGM3, UNITS, UNIT_CODE } from "./units.ts";
+import { KNOWN_UNIT, MIN_COVERAGE, TO_UGM3, findUnit, nullable, pollutantQuery, round, unitCodeParams, unitSchema } from "./units.ts";
 
 // The mean is the one of unit_indicator (which the map uses): the average of every hourly value
 // of the stations of the municipality, each in ug/m3 with its own unit. The coverage is how many
@@ -30,28 +30,12 @@ const ANNUAL_GUIDELINE = `
 const MIN_YEAR = 1900;
 const MAX_YEAR = 2100;
 
-const round = (value: number, decimals: number) => {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-};
-
-const nullable = (type: "string" | "number" | "integer" | "boolean", description?: string) =>
-  ({ type, nullable: true, ...(description ? { description } : {}) }) as const;
-
 const exposure = {
   type: "object",
   required: ["attribution", "unit", "pollutant", "year", "measured", "reason"],
   properties: {
     attribution: { type: "string" },
-    unit: {
-      type: "object",
-      required: ["code", "name", "level"],
-      properties: {
-        code: { type: "string" },
-        name: { type: "string" },
-        level: { type: "string", enum: ["territory", "district", "municipality"] },
-      },
-    },
+    unit: unitSchema,
     pollutant: { type: "string" },
     year: { type: "integer" },
     measured: { type: "boolean", description: "False when there is nothing to show: see `reason`. Nothing is invented." },
@@ -81,18 +65,12 @@ export async function exposureRoutes(app: FastifyInstance, { db }: { db: Db }) {
     {
       schema: {
         summary: "Exposure of a municipality to a pollutant in a year, against the WHO annual guideline",
-        params: {
-          type: "object",
-          required: ["code"],
-          properties: {
-            code: { type: "string", pattern: UNIT_CODE, description: "Code of the unit: 2 digits a territory, 4 a district, 5 a municipality." },
-          },
-        },
+        params: unitCodeParams,
         querystring: {
           type: "object",
           required: ["pollutant", "year"],
           properties: {
-            pollutant: { type: "string", pattern: "^[A-Z0-9_]+$", maxLength: 20, description: "Code of the pollutant: NO2, PM10, O3..." },
+            pollutant: pollutantQuery,
             // Text with a pattern, not an integer: the schema would turn "0x7e8" or "+2026" into a
             // number and one year would have many URLs. The range is checked below.
             year: { type: "string", pattern: "^[0-9]{4}$", description: "Year, four digits (UTC)." },
@@ -109,9 +87,8 @@ export async function exposureRoutes(app: FastifyInstance, { db }: { db: Db }) {
         return invalidParameter(reply, ["query", "year"], `The year has to be between ${MIN_YEAR} and ${MAX_YEAR}.`, "range");
       }
 
-      const kind = UNITS[code.length as keyof typeof UNITS];
-      const found = (await db.query<{ name: string }>(kind.lookup, [code])).rows[0];
-      if (!found) return problem(reply, 404, `Unit ${code} not found.`);
+      const unit = await findUnit(db, code);
+      if (!unit) return problem(reply, 404, `Unit ${code} not found.`);
 
       const nothing = {
         stations: null,
@@ -123,9 +100,9 @@ export async function exposureRoutes(app: FastifyInstance, { db }: { db: Db }) {
         coverage: null,
         coverage_ok: null,
       };
-      const answer = { attribution: ATTRIBUTION, unit: { code, name: found.name, level: kind.level }, pollutant, year };
+      const answer = { attribution: ATTRIBUTION, unit, pollutant, year };
 
-      if (kind.level !== "municipality") return { ...answer, ...nothing, measured: false, reason: "level_not_supported" };
+      if (unit.level !== "municipality") return { ...answer, ...nothing, measured: false, reason: "level_not_supported" };
 
       const from = new Date(Date.UTC(year, 0, 1));
       const to = new Date(Date.UTC(year + 1, 0, 1));

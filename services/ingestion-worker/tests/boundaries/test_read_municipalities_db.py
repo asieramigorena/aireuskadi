@@ -1,7 +1,7 @@
 """read_municipalities against a real PostgreSQL + PostGIS. Skipped without DATABASE_URL."""
 
 import pytest
-from conftest import layers
+from fakes import layers
 from ingestion_worker.boundaries.layers import load_boundaries, read_municipalities
 
 

@@ -215,24 +215,19 @@ services:
       INSIGHT_URL: http://insight-service:8000
       # Without it the gateway asks the services every time, as before.
       REDIS_URL: redis://redis:6379/0
-      # X-Forwarded-For is believed only from the network of the tunnels.
-      # Security fix by Claude (audit 2026-11-26).
-      TUNNEL_NETWORK: 10.89.1.0/24
       # /docs and /openapi.json, the whole API in one page: only here, never on the VM (the page
       # loads its scripts from a CDN, and the list of routes is the list of what can be probed).
       DOCS_ENABLED: "true"
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8000"
-    # It also joins `edge`, the only network the tunnel is on, `cache`, the only one Redis is on,
-    # `insight`, the only one the insight service is on, and `monitoring`, the only one Grafana is on.
-    # A fixed address on `monitoring`: the only one that Grafana believes.
-    # Security fix by Claude (audit 2026-11-26).
+    # It also joins `cache`, the only network Redis is on, `insight`, the only one the insight
+    # service is on, and `grafana`, which it shares with Grafana only, with a fixed address: the only
+    # one that Grafana believes. Security fix by Claude (audit 2026-11-26).
     networks:
       default:
-      edge:
       cache:
       insight:
-      monitoring:
+      grafana:
         ipv4_address: 10.89.2.10
     depends_on:
       emissions-service:
@@ -257,41 +252,6 @@ services:
       start_period: 15s
     restart: unless-stopped
 
-  # The way in from the internet while the VM does not exist: Tailscale Funnel, from a container.
-  # It only starts on request (`docker compose --profile tunnel up -d tunnel`), opens only an
-  # outbound connection, publishes no port, and shows ONLY the gateway at
-  # https://aireuskadi.<your tailnet>.ts.net (see tunnel/serve.json). Stop it and nothing is exposed.
-  # TS_AUTHKEY is only read the first time: afterwards the identity is in the tailscale-state volume.
-  # The name is shared with the VM: stop one tunnel before starting the other.
-  tunnel:
-    # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: tailscale/tailscale:v1.104.4@sha256:ed6480b33c6eb67c9cbd203ed42b9fb57e361986725b6856def71b7a3d9e276c
-    profiles: [tunnel]
-    hostname: aireuskadi
-    environment:
-      TS_AUTHKEY: ${TS_AUTHKEY:-}
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_USERSPACE: "true"
-      TS_SERVE_CONFIG: /config/serve.json
-    volumes:
-      - tailscale-state:/var/lib/tailscale
-      # The folder, not the file: a missing or replaced single file would break the mount.
-      - ./tunnel:/config:ro
-    depends_on:
-      api-gateway:
-        condition: service_healthy
-    # Only what the tunnel needs: no extra permissions, a read-only filesystem, and a network of
-    # its own shared with the gateway only, so it cannot reach the database or Grafana by name.
-    read_only: true
-    # /var/run/tailscale: where the CLI of the container looks for the socket (it is a link to /tmp).
-    tmpfs:
-      - /tmp
-      - /var/run/tailscale
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    networks: [edge]
-    restart: unless-stopped
-
   # Ingestion worker, for one load by hand: `docker compose run --rm ingestion-worker <load>`.
   # Load the boundaries before the E-PRTR register. Its own profile, so that `--profile worker`
   # does not start it without a load to run.
@@ -301,7 +261,7 @@ services:
     environment:
       <<: *ingestion-environment
       # Seconds the container stays up after a run so that Alloy reads its logs (see
-      # entrypoint.sh). Only useful with the logging profile; use 0 to not wait.
+      # entrypoint.sh). Use 0 to not wait.
       LOG_LINGER_SECONDS: ${LOG_LINGER_SECONDS:-20}
 
   # The same image, kept up: it runs the loads when they are due (measurements every hour, the
@@ -317,14 +277,13 @@ services:
 
   # Centralised logs and metrics. Alloy reads the logs of every container and sends them to Loki,
   # and the metrics (state, CPU, memory...) to Prometheus; Grafana shows both. They are on the
-  # network `monitoring` only, which the gateway shares with them and nothing else does: Grafana
-  # trusts the user that the gateway names (auth proxy), and only from the fixed address of the
-  # gateway (GF_AUTH_PROXY_WHITELIST).
+  # network `monitoring`. Grafana trusts the user that the gateway names (auth proxy): it also
+  # joins `grafana`, which it shares with the gateway only, and believes only its fixed address.
   # The Grafana stack (this block and observability/) was set up assisted by Claude.
   loki:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
     image: grafana/loki:3.5.7@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8
-    # Cannot answer for another address on the network (ARP).
+    # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
     command: -config.file=/etc/loki/config.yml
@@ -337,7 +296,7 @@ services:
   prometheus:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
     image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
-    # Cannot answer for another address on the network (ARP).
+    # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
     command:
@@ -354,6 +313,9 @@ services:
   alloy:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
     image: grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
+    # Cannot send packets with another address (raw sockets): not even one of the gateway.
+    # Security fix by Claude (audit 2026-11-28).
+    cap_drop: [NET_RAW]
     command:
       - run
       - --storage.path=/var/lib/alloy/data
@@ -379,7 +341,7 @@ services:
     # 12.4, by digest: 12.0 has known CVEs (CVE-2025-4123, -6023, -6197) and no more fixes.
     # Security fix by Claude (audit 2026-11-26).
     image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
-    # Cannot answer for another address on the network (ARP).
+    # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
     environment:
@@ -398,8 +360,9 @@ services:
       GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
       GF_AUTH_PROXY_HEADER_PROPERTY: username
       GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
-      # The user is believed only from the gateway: Loki, Prometheus and Alloy are on the same
-      # network and could name any user. Security fix by Claude (audit 2026-11-26).
+      # The user is believed only from the fixed address of the gateway: Loki, Prometheus and Alloy
+      # reach Grafana too (on `monitoring`), and so does the VM itself (on `grafana`).
+      # Security fix by Claude (audit 2026-11-26).
       GF_AUTH_PROXY_WHITELIST: 10.89.2.10
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       # Nor a user and password on its API: the only way in is the gateway.
@@ -425,30 +388,27 @@ services:
       - ./observability/grafana-alerts.yml:/etc/grafana/provisioning/alerting/alerts.yml:ro
       - ./observability/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    # No published port: only the gateway reaches it.
-    networks: [monitoring]
+    # No published port: only the gateway reaches it (network `grafana`); it reads Loki and
+    # Prometheus on `monitoring`.
+    networks: [grafana, monitoring]
     depends_on:
       - loki
       - prometheus
     restart: unless-stopped
 
-# Fixed subnets: the gateway believes X-Forwarded-For only from `edge` (TUNNEL_NETWORK) and Grafana
-# only the gateway's address on `monitoring`. Security fix by Claude (audit 2026-11-26).
 networks:
-  edge:
-    ipam:
-      config:
-        - subnet: 10.89.1.0/24
   cache:
   logouts:
   insight:
-  monitoring:
+  # A fixed subnet: Grafana believes the user only from the fixed address of the gateway on it
+  # (GF_AUTH_PROXY_WHITELIST). Security fix by Claude (audit 2026-11-26).
+  grafana:
     ipam:
       config:
         - subnet: 10.89.2.0/24
-          # The others get their addresses from the upper half only: never the gateway's .10.
-          # Security fix by Claude (audit 2026-11-26).
+          # Grafana gets its address from the upper half only: never the gateway's .10.
           ip_range: 10.89.2.128/25
+  monitoring:
 
 volumes:
   postgres-data:
@@ -456,5 +416,4 @@ volumes:
   prometheus-data:
   alloy-data:
   grafana-data:
-  tailscale-state:
   

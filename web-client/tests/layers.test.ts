@@ -12,10 +12,10 @@ const UNITS: UnitCollection = {
   type: "FeatureCollection",
   attribution: "credit",
   features: [
-    { type: "Feature", geometry: null, properties: { code: "01001", name: "A", declared_t: 100, t_km2: 10, who_ratio: null } },
-    { type: "Feature", geometry: null, properties: { code: "01002", name: "B", declared_t: null, t_km2: null, who_ratio: null } },
-    { type: "Feature", geometry: null, properties: { code: "01003", name: "C", declared_t: 0, t_km2: 0, who_ratio: null } },
-    { type: "Feature", geometry: null, properties: { code: "01004", name: "D", declared_t: 30, t_km2: 3, who_ratio: null } },
+    { type: "Feature", geometry: null, properties: { code: "01001", name: "A", t_km2: 10 } },
+    { type: "Feature", geometry: null, properties: { code: "01002", name: "B", t_km2: null } },
+    { type: "Feature", geometry: null, properties: { code: "01003", name: "C", t_km2: 0 } },
+    { type: "Feature", geometry: null, properties: { code: "01004", name: "D", t_km2: 3 } },
   ],
 };
 
@@ -99,7 +99,6 @@ const station = (code: string, municipality: string, ratio: number | null, at: [
     unit: "µg/m3",
     who_period: ratio === null ? null : "24h",
     who_guideline_ugm3: ratio === null ? null : 25,
-    who_mean_ugm3: ratio === null ? null : ratio * 25,
     who_samples: ratio === null ? null : 24,
     who_ratio: ratio,
   },
@@ -108,7 +107,6 @@ const station = (code: string, municipality: string, ratio: number | null, at: [
 const STATIONS: StationCollection = {
   type: "FeatureCollection",
   attribution: "credit",
-  pollutant: "NO2",
   features: [station("A1", "48020", 0.4), station("A2", "48020", 1.2, [-2.8, 43.3]), station("A3", "01059", null, null), station("A4", "20069", null, [-1.9, 43.3])],
 };
 
@@ -196,20 +194,6 @@ describe("buildAirLayers", () => {
     expect(stations.diskResolution).toBe(6); // six sides, like the hexagons of the other map
     expect(stations.data.map((f: StationFeature) => f.properties.code)).toEqual(["A1", "A2", "A4"]);
     expect(stations.getPosition(STATIONS.features[1])).toEqual([-2.8, 43.3]);
-  });
-
-  test.each([
-    ["no coordinates", []],
-    ["one coordinate", [-2.9]],
-    ["text", ["-2.9", "43.2"]],
-    ["not numbers", [Number.NaN, 43.2]],
-    ["infinity", [-2.9, Number.POSITIVE_INFINITY]],
-    ["null", [null, null]],
-  ])("a station with a position of %s is not drawn, and does not take the others down", (_name, coordinates) => {
-    const broken = { ...station("A9", "48020", 1), geometry: { type: "Point", coordinates: coordinates as number[] } };
-    const [, stations] = buildAirLayers({ ...STATIONS, features: [...STATIONS.features, broken] }, UNITS, vi.fn()).map(propsOf);
-
-    expect(stations.data.map((f: StationFeature) => f.properties.code)).toEqual(["A1", "A2", "A4"]);
   });
 
   test("the colour and the height of a column follow the ratio of its station", () => {

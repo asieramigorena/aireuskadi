@@ -2,10 +2,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import { setLanguage } from "../src/i18n";
 import {
   AIR_POLLUTANT_CODES,
-  airPollutantName,
-  emissionName,
-  errorText,
   formatArea,
+  formatDay,
   formatDensity,
   formatHour,
   formatMeasure,
@@ -13,7 +11,7 @@ import {
   formatReadingRatio,
   formatTonnes,
   mapCaption,
-  mapLabel,
+  pollutantName,
 } from "../src/format";
 import type { StationReading } from "../src/types";
 
@@ -24,7 +22,6 @@ const reading = (overrides: Partial<StationReading> = {}): StationReading => ({
   unit: "µg/m3",
   who_period: "24h",
   who_guideline_ugm3: 25,
-  who_mean_ugm3: 15,
   who_samples: 24,
   who_ratio: 0.6,
   ...overrides,
@@ -57,12 +54,11 @@ describe("the numbers of the panel", () => {
   test("the ratio with the WHO guideline says how many times the guideline it is", () => {
     expect(formatRatio(2.5)).toBe("2.5× the WHO guideline");
   });
-
 });
 
 describe("the caption of the map", () => {
   test("says what is shown, with the label that the API does not give", () => {
-    expect(mapCaption({ view: "emissions", pollutant: "NOX", year: 2023 })).toBe("Declared industrial emissions of NOX in 2023");
+    expect(mapCaption({ view: "emissions", pollutant: "NOX", year: 2023 })).toBe("Declared industrial emissions of oxides of nitrogen (NOx) in 2023");
   });
 
   test("the map of the emissions says the name of its pollutant once the API has given it, in the language of the page", () => {
@@ -77,24 +73,22 @@ describe("the caption of the map", () => {
     );
   });
 
+  test("keeps a name that starts with the letters of a formula as it is, and lowers the others", () => {
+    setLanguage("eu");
+
+    expect(mapCaption({ view: "air", pollutant: "NO2", year: 2023 })).toBe(
+      "Azken aire kalitatea: nitrogeno dioxidoa, OMEren gidalerroarekin alderatuta",
+    );
+    expect(mapCaption({ view: "air", pollutant: "PM25", year: 2023 })).toBe(
+      "Azken aire kalitatea: PM2,5 partikulak, OMEren gidalerroarekin alderatuta",
+    );
+  });
+
   test("in Spanish and Basque the name is in the dictionary: it is said before the API answers", () => {
     setLanguage("es");
     expect(mapCaption({ view: "emissions", pollutant: "NOX", year: 2023 })).toBe(
       "Emisiones industriales declaradas de óxidos de nitrógeno (NOx) en 2023",
     );
-  });
-});
-
-describe("what is said when a call fails", () => {
-  test.each([
-    [422, "There is no data for that pollutant and year. Try another year."],
-    [404, "That page or unit does not exist."],
-    [0, "The service cannot be reached."],
-    [502, "The service is not available right now."],
-    [504, "The service is not available right now."],
-    [500, "The service is not available right now."],
-  ])("an error %s is said in words: %s", (status, text) => {
-    expect(errorText(status)).toBe(text);
   });
 });
 
@@ -104,7 +98,7 @@ describe("the two maps", () => {
       "Latest air quality: nitrogen dioxide, against the WHO guideline",
     );
     expect(mapCaption({ view: "air", pollutant: "PM25", year: 2023 })).toBe(
-      "Latest air quality: particles PM2.5, against the WHO guideline",
+      "Latest air quality: particulate matter PM2.5, against the WHO guideline",
     );
   });
 
@@ -114,14 +108,9 @@ describe("the two maps", () => {
     );
   });
 
-  test("the label of the map for whoever cannot see it says which map it is", () => {
-    expect(mapLabel("emissions")).toBe("3D map of the declared industrial emissions of the Basque Country");
-    expect(mapLabel("air")).toBe("3D map of the latest air quality measured at the stations of the Basque Country");
-  });
-
   test("the pollutants that the selector offers are the ones that have a guideline, in an order that is read", () => {
     expect(AIR_POLLUTANT_CODES).toEqual(["NO2", "PM25", "PM10", "O3", "SO2", "CO"]);
-    for (const code of AIR_POLLUTANT_CODES) expect(airPollutantName(code)).not.toBe(code);
+    for (const code of AIR_POLLUTANT_CODES) expect(pollutantName(code)).not.toBe(code);
   });
 });
 
@@ -140,16 +129,13 @@ describe("the readings of the stations", () => {
     expect(formatMeasure(5, "ppm")).toBe("5 ppm");
   });
 
-  test("the hour is in UTC, which is what the API says, and says so", () => {
-    expect(formatHour("2026-11-11T14:00:00.000Z")).toBe("11 Nov, 14:00 UTC");
-    expect(formatHour("2026-01-05T00:30:00.000Z")).toBe("5 Jan, 00:30 UTC");
-  });
-
-  test("the hour does not depend on the time zone of the machine", () => {
+  test("the hour is in UTC, which is what the API says, and says so, whatever the time zone of the machine", () => {
     const before = process.env.TZ;
-    process.env.TZ = "Pacific/Auckland"; // 13 hours ahead: the day would change
+    process.env.TZ = "Pacific/Auckland"; // 13 hours ahead: the day, and at the end of the year the month, would change
     try {
       expect(formatHour("2026-11-11T14:00:00.000Z")).toBe("11 Nov, 14:00 UTC");
+      expect(formatHour("2026-01-05T00:30:00.000Z")).toBe("5 Jan, 00:30 UTC");
+      expect(formatHour("2026-12-31T23:30:00.000Z")).toBe("31 Dec, 23:30 UTC");
     } finally {
       if (before === undefined) delete process.env.TZ;
       else process.env.TZ = before;
@@ -157,33 +143,23 @@ describe("the readings of the stations", () => {
   });
 
   test("the pollutants of the WHO have a name, and one that is not known is shown by its code", () => {
-    expect(airPollutantName("NO2")).toBe("Nitrogen dioxide");
-    expect(airPollutantName("PM25")).toBe("Particles PM2.5"); // the code that the network uses
-    expect(airPollutantName("O3")).toBe("Ozone");
-    expect(airPollutantName("XYZ")).toBe("XYZ");
+    expect(pollutantName("NO2")).toBe("Nitrogen dioxide");
+    expect(pollutantName("PM25")).toBe("Particulate matter PM2.5"); // the code that the network uses
+    expect(pollutantName("O3")).toBe("Ozone");
+    expect(pollutantName("XYZ")).toBe("XYZ");
   });
 
   // Every code of services/ingestion-worker/.../measurements/data/api_names.csv.
   test.each(["en", "es", "eu"] as const)("in %s every pollutant that the stations measure has a name", (lang) => {
     setLanguage(lang);
-    // NOX in English is the name that the API gives the emissions of the unit (the dictionary of
-    // English does not override the API).
-    const codes = ["BENZENE", "CO", "ETHYLBENZENE", "M_P_XYLENE", "NH3", "NO", "NO2", "O3", "O_XYLENE", "PM10", "PM25", "H2S", "SO2", "TOLUENE"];
-    for (const code of lang === "en" ? codes : [...codes, "NOX"]) {
-      expect(airPollutantName(code), `${lang} ${code}`).not.toBe(code);
-    }
+    const codes = ["BENZENE", "CO", "ETHYLBENZENE", "M_P_XYLENE", "NH3", "NO", "NO2", "NOX", "O3", "O_XYLENE", "PM10", "PM25", "H2S", "SO2", "TOLUENE"];
+    for (const code of codes) expect(pollutantName(code), `${lang} ${code}`).not.toBe(code);
     setLanguage("en");
   });
 
-  test("a pollutant that has no name here takes the one of the emissions of the unit, and ours come first", () => {
-    const known = new Map([
-      ["BENZENE", "Benzene"],
-      ["NO2", "Something else"],
-    ]);
-
-    expect(airPollutantName("BENZENE", known)).toBe("Benzene");
-    expect(airPollutantName("NO2", known)).toBe("Nitrogen dioxide");
-    expect(airPollutantName("XYZ", known)).toBe("XYZ");
+  test("a pollutant that has no name here takes the one that the API gave, and ours come first", () => {
+    expect(pollutantName("XYZ", "A new pollutant")).toBe("A new pollutant");
+    expect(pollutantName("NO2", "Something else")).toBe("Nitrogen dioxide");
   });
 
   test("with a guideline and a complete day, the ratio is said as it is", () => {
@@ -243,7 +219,23 @@ describe("the numbers, written by the dictionary and not by the browser", () => 
     expect(formatTonnes(0)).toBe("0 t");
     expect(formatTonnes(1234567)).toBe("1.230.000 t");
   });
+});
 
+describe("the day of an update, written by the dictionary and not by the browser", () => {
+  test("English, Spanish and Basque, the same day whatever the time zone of the machine", () => {
+    const before = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles"; // behind UTC: midnight in UTC is the day before here
+    try {
+      expect(formatDay("2026-09-28")).toBe("28 Sep 2026");
+      setLanguage("es");
+      expect(formatDay("2026-09-02")).toBe("2 sep 2026");
+      setLanguage("eu");
+      expect(formatDay("2026-09-28")).toBe("2026 ira. 28");
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
 });
 
 describe("the hour, written by the dictionary and not by the browser", () => {
@@ -254,78 +246,21 @@ describe("the hour, written by the dictionary and not by the browser", () => {
     setLanguage("eu");
     expect(formatHour("2026-11-11T14:00:00.000Z")).toBe("aza. 11, 14:00 UTC");
   });
-
-  test("the month and the day are the ones of UTC, also at the end of the month with the clock of the machine a day ahead", () => {
-    const before = process.env.TZ;
-    process.env.TZ = "Pacific/Auckland"; // 13 hours ahead: it is already the 1st of January there
-    try {
-      expect(formatHour("2026-12-31T23:30:00.000Z")).toBe("31 Dec, 23:30 UTC");
-    } finally {
-      if (before === undefined) delete process.env.TZ;
-      else process.env.TZ = before;
-    }
-  });
-
-});
-
-describe("in Spanish", () => {
-  test("the numbers have a comma, and the phrases are Spanish", () => {
-    setLanguage("es");
-
-    expect(formatRatio(2.5)).toBe("2,5× el valor guía de la OMS");
-    expect(formatTonnes(250)).toBe("250 t");
-    expect(formatTonnes(0.000244)).toBe("0,000244 t");
-    expect(formatTonnes(null)).toBe("Sin datos");
-    expect(formatDensity(0.5)).toBe("0,5 t/km²");
-    expect(formatArea(57.2)).toBe("57,2 km²");
-  });
-
-});
-
-describe("in Basque", () => {
-  test("the numbers have a comma, and the phrases are Basque", () => {
-    setLanguage("eu");
-
-    expect(formatRatio(2.5)).toBe("OMEren gidalerroaren 2,5×");
-    expect(formatTonnes(250)).toBe("250 t");
-    expect(formatTonnes(null)).toBe("Daturik ez");
-    expect(formatDensity(0.5)).toBe("0,5 t/km²");
-  });
-
-  test("the caption keeps a name that starts with the letters of a formula as it is, and lowers the others", () => {
-    setLanguage("eu");
-
-    expect(mapCaption({ view: "air", pollutant: "NO2", year: 2023 })).toBe(
-      "Azken aire kalitatea: nitrogeno dioxidoa, OMEren gidalerroarekin alderatuta",
-    );
-    expect(mapCaption({ view: "air", pollutant: "PM25", year: 2023 })).toBe(
-      "Azken aire kalitatea: PM2,5 partikulak, OMEren gidalerroarekin alderatuta",
-    );
-  });
-
 });
 
 describe("the names of the pollutants follow the language", () => {
-  test("those of the air quality, with the names of the card as a fallback and the code at last", () => {
-    setLanguage("es");
-    expect(airPollutantName("NO2")).toBe("Dióxido de nitrógeno");
-    expect(airPollutantName("XYZ", new Map([["XYZ", "Sulfuro"]]))).toBe("Sulfuro");
-    expect(airPollutantName("ZZ")).toBe("ZZ");
-
-    setLanguage("eu");
-    expect(airPollutantName("NO2")).toBe("Nitrogeno dioxidoa");
-    expect(airPollutantName("PM25")).toBe("PM2,5 partikulak");
-  });
-
-  test("those of the emissions: the name of the language, and the one of the API where the language has none", () => {
-    expect(emissionName("NOX", "Oxides of nitrogen (NOx)")).toBe("Oxides of nitrogen (NOx)");
+  test("one name per pollutant in each language, the same in every part of the page", () => {
+    // English uses the official names of the E-PRTR register, the ones that the API gives.
+    expect(pollutantName("NOX")).toBe("Oxides of nitrogen (NOx)");
 
     setLanguage("es");
-    expect(emissionName("NOX", "Oxides of nitrogen (NOx)")).toBe("Óxidos de nitrógeno (NOx)");
-    expect(emissionName("XYZ", "A new pollutant")).toBe("A new pollutant");
+    expect(pollutantName("NO2")).toBe("Dióxido de nitrógeno");
+    expect(pollutantName("NOX", "Oxides of nitrogen (NOx)")).toBe("Óxidos de nitrógeno (NOx)");
+    expect(pollutantName("ZZ")).toBe("ZZ");
 
     setLanguage("eu");
-    expect(emissionName("NOX", "Oxides of nitrogen (NOx)")).toBe("Nitrogeno oxidoak (NOx)");
+    expect(pollutantName("NO2")).toBe("Nitrogeno dioxidoa");
+    expect(pollutantName("PM25")).toBe("PM2,5 partikulak");
   });
 
   test("changing the language changes what is written the next time, with nothing to rebuild", () => {

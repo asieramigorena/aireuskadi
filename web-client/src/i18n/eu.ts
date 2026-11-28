@@ -42,6 +42,8 @@ export const eu: Texts = {
   notEnoughData: "Ez dago datu nahikorik",
   partialDay: (hours) => `24 orduetatik ${hours}`,
   hour: (day, month, time) => `${month} ${day}, ${time} UTC`,
+  day: (day, month, year) => `${year} ${month} ${day}`,
+  updatedOn: (day) => `Azken eguneratzea: ${day}.`,
 
   closePanel: "Itxi panela",
   loading: "Kargatzen…",
@@ -71,14 +73,6 @@ export const eu: Texts = {
   legendNote: "Zutabeak: estazioak. Hondoa: udalerri bakoitzeko estazioen batezbestekoa.",
   legendNoStationOrRatio: "Estaziorik edo konparaziorik ez",
 
-  airPollutants: {
-    NO2: "Nitrogeno dioxidoa",
-    PM25: "PM2,5 partikulak",
-    PM10: "PM10 partikulak",
-    O3: "Ozonoa",
-    SO2: "Sufre dioxidoa",
-    CO: "Karbono monoxidoa",
-  },
   trendLink: "Joera",
   trendTableCaption: (year) => `Tonak sektoreka, ${year}. urtean`,
   trendTitle: (pollutant, from, to) => `${pollutant} Euskadin, ${from}-${to}`,
@@ -129,17 +123,6 @@ export const eu: Texts = {
   questionWhoRatio: "Zer esan nahi du OMErekiko konparazioak?",
   questionDensity: "Zer esan nahi du t/km²-k?",
   questionPollutant: (name) => `${name}: zer da?`,
-  inventoryPollutants: {
-    NOX: "Nitrogeno oxidoak (NOx)",
-    SOX: "Sufre oxidoak (SOx)",
-    NH3: "Amoniakoa",
-    NMVOC: "Metanorik gabeko konposatu organiko lurrunkorrak",
-    CO: "Karbono monoxidoa",
-    TSP: "Airean esekitako partikula guztiak",
-    PM10: "PM10 partikulak",
-    PM25: "PM2,5 partikulak",
-    CH4: "Metanoa",
-  },
   sectors: {
     "SNAP-01": "Energiaren ekoizpeneko eta eraldaketako errekuntza",
     "SNAP-02": "Industriaz kanpoko errekuntza-instalazioak",

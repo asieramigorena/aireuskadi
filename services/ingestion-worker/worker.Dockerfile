@@ -1,9 +1,6 @@
 # Image of the ingestion worker. Build it with the repository root as context (the worker needs
 # packages/db, packages/http, packages/logger and uv.lock, which live outside this folder):
 #   docker compose build ingestion-worker
-# It is not called "Dockerfile" on purpose: deploy-pro.yml builds a file with that exact name using its
-# own folder as context, and a file called <name>.Dockerfile in a folder of services/ using the root
-# of the repository as context, which is what this one needs.
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
 FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b

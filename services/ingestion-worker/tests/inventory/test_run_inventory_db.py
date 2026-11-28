@@ -3,12 +3,15 @@
 A run commits; the fixture `engine` deletes the inventory and the runs that the tests write.
 """
 
+from datetime import date
+
 import pytest
-from aireuskadi_db import IngestionRun, InventoryEmission
+from aireuskadi_db import IngestionRun, InventoryEmission, SourceUpdate
 from fakes import inventory_fetch as serving
 from fakes import inventory_files
+from ingestion_worker.common.editions import newest_edition
 from ingestion_worker.inventory.parse import LayoutChanged
-from ingestion_worker.inventory.run import file_url, newest_edition, run_inventory
+from ingestion_worker.inventory.run import file_url, run_inventory
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,9 +37,12 @@ def test_a_run_loads_the_edition_and_is_recorded(engine):
     assert (run.status, run.rows_loaded, run.rows_rejected) == ("succeeded", rows(engine), 0)
     assert run.rows_loaded > 0
     assert run.file_hash
+    with Session(engine) as session:
+        assert session.get(SourceUpdate, ("inventory", 1991)).updated_on == date(2026, 9, 28)
 
 
-def test_the_same_files_again_are_a_succeeded_run_that_loads_nothing(engine):
+def test_the_same_files_again_are_loaded_again_without_doubling_the_rows(engine):
+    # The monthly job loads the edition every time: a reload replaces, it never adds.
     fetch = serving(inventory_files())
     run_inventory(engine, 1991, fetch=fetch)
     loaded = rows(engine)
@@ -44,20 +50,8 @@ def test_the_same_files_again_are_a_succeeded_run_that_loads_nothing(engine):
     run_inventory(engine, 1991, fetch=fetch)
 
     run = last_run(engine)
-    assert (run.status, run.rows_read, run.rows_loaded) == ("succeeded", 0, 0)
-    assert rows(engine) == loaded
-
-
-def test_asked_by_hand_the_same_files_are_loaded_again(engine):
-    # So that a fix of the parser or the loader reaches an edition that is already loaded.
-    fetch = serving(inventory_files())
-    run_inventory(engine, 1991, fetch=fetch)
-
-    run_inventory(engine, 1991, fetch=fetch, skip_unchanged=False)
-
-    run = last_run(engine)
     assert run.status == "succeeded"
-    assert run.rows_loaded == rows(engine) > 0
+    assert run.rows_loaded == rows(engine) == loaded > 0
 
 
 def test_a_changed_layout_is_a_failed_run_and_the_old_rows_stay(engine):

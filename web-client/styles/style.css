@@ -1,10 +1,15 @@
 :root {
+  /* The room that the box of the questions takes when it is closed (its title line), with a gap. */
+  --ask-closed: 3.4rem;
   /* The Cantabrian sea at night under the data; a pale panel for reading. */
   --sea: #0d1e26;
   --sea-line: #1d3844;
   --ink: #14262d;
   --paper: #eef2f0;
   --paper-line: #c9d4d0;
+  /* The quiet texts of the pale boxes, and a button under the pointer there. */
+  --muted-ink: #4a5f66;
+  --paper-hover: #e0e8e5;
   --text-on-sea: #dce8e6;
   --muted-on-sea: #8fa8a8;
   --accent: #d1374e;
@@ -24,20 +29,14 @@
   color-scheme: dark;
 }
 
+/* On a phone the bar of the browser comes and goes: 100dvh is the height that is really there (an
+ * old browser that does not know it keeps 100vh). */
 html,
 body,
 #app {
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
-}
-
-/* On a phone the bar of the browser comes and goes: 100dvh is the height that is really there. */
-@supports (height: 100dvh) {
-  html,
-  body,
-  #app {
-    height: 100dvh;
-  }
 }
 
 body {
@@ -120,8 +119,8 @@ body {
   font-weight: 700;
 }
 
-/* The way in for the admins: a round button like the ones that choose the map, but as small and
- * quiet as the languages, because it is not for the visitors. */
+/* The way in to the accounts, where everyone logs in or signs up: a round button like the ones that
+ * choose the map, but as small and quiet as the languages, because it is not what the map is for. */
 .login-link {
   display: inline-flex;
   align-items: center;
@@ -329,7 +328,8 @@ body {
   overflow-wrap: anywhere;
 }
 
-#panel button {
+/* The round button that closes the panel. */
+#panel .close {
   flex: none;
   width: 2.25rem;
   height: 2.25rem;
@@ -342,13 +342,13 @@ body {
   cursor: pointer;
 }
 
-#panel button:hover {
-  background: #e0e8e5;
+#panel .close:hover {
+  background: var(--paper-hover);
 }
 
 #panel .meta {
   margin: 0 0 1.25rem;
-  color: #4a5f66;
+  color: var(--muted-ink);
 }
 
 #panel table {
@@ -377,7 +377,7 @@ body {
 
 #panel thead th {
   font-weight: 500;
-  color: #4a5f66;
+  color: var(--muted-ink);
 }
 
 #panel th:first-child {
@@ -421,25 +421,39 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The small grey texts of the pale boxes: the notes, the sources, the time of the latest value. The
+ * notes under the charts are a little bigger (below). */
+#panel .note,
+#panel .credit,
 #panel .updated,
 #panel .source,
-#panel p.none {
+#panel p.none,
+.ask-box .note {
   margin: 0.25rem 0 0.6rem;
   font-size: 0.8rem;
-  color: #4a5f66;
+  color: var(--muted-ink);
 }
 
-/* The trend of the inventory in the panel: the choices, the chart and its notes. */
-#panel .trend select {
+/* The selectors and the field of the pale boxes (the panel and the questions). */
+#panel select,
+.ask-box select,
+.ask-box input {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  margin: 0 0 0.6rem;
-  padding: 0.4rem 0.5rem;
+  margin: 0.2rem 0 0.5rem;
+  padding: 0.35rem 0.5rem;
   border: 1px solid var(--paper-line);
   border-radius: 6px;
   background: #fff;
   color: var(--ink);
   font: inherit;
+}
+
+/* The trend of the inventory in the panel: the choices, the chart and its notes. */
+#panel .trend select {
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0.5rem;
 }
 
 #panel .trend nav {
@@ -475,7 +489,6 @@ body {
 #panel .trend .credit {
   margin: 0.6rem 0 0;
   font-size: 0.85rem;
-  color: #4a5f66;
 }
 
 /* Read aloud but not shown: the words of the chart. */
@@ -508,6 +521,132 @@ body {
   white-space: nowrap;
 }
 
+/* The series of a station, under its table: a plain button, the choices, and a chart of a fixed
+ * height. */
+#panel .series {
+  margin: 0.6rem 0 0.8rem;
+}
+
+/* The plain buttons of the pale boxes: the one that opens the series, and the one that asks. */
+#panel .series button,
+.ask-box button {
+  min-height: 2.25rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--paper-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#panel .series button:hover,
+.ask-box button:hover {
+  background: var(--paper-hover);
+}
+
+#panel .series button {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+#panel .series label {
+  display: block;
+  margin: 0.4rem 0;
+  font-size: 0.9rem;
+}
+
+#panel .series select {
+  margin: 0.2rem 0 0;
+}
+
+#panel .series-chart {
+  position: relative;
+  height: 12rem;
+  margin: 0.6rem 0;
+}
+
+#panel .series .note {
+  margin: 0.3rem 0;
+  font-size: 0.85rem;
+}
+
+/* The questions to a language model: a small box in the bottom right corner, always there. It opens
+ * and closes from its title line. Next to the panel when the panel is open on the right. */
+.ask-box {
+  position: absolute;
+  right: var(--right);
+  bottom: var(--bottom);
+  z-index: 2;
+  width: min(20rem, calc(100% - var(--left) - var(--right)));
+  max-height: 60%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
+  font-size: 0.9rem;
+}
+
+/* Next to the panel, and above the credits, which then reach that far. */
+#panel:not([hidden]) ~ .ask-box {
+  right: calc(var(--right) + var(--panel-width) + var(--gap));
+  bottom: calc(var(--bottom) + 2.8rem);
+}
+
+.ask-box a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.ask-box summary {
+  /* The padding inside the minimum height of a touch screen: no empty space below the title. */
+  box-sizing: border-box;
+  padding: 0.55rem 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ask-box details[open] {
+  padding: 0 0.8rem 0.8rem;
+}
+
+.ask-box details[open] summary {
+  margin: 0 -0.8rem 0.4rem;
+}
+
+.ask-box .about {
+  margin: 0 0 0.6rem;
+}
+
+.ask-box label {
+  display: block;
+  margin: 0 0 0.5rem;
+}
+
+/* The questions about a unit while none is open: there, but in another colour, and not chosen. */
+.ask-box option.needs-unit:disabled {
+  color: #8a9a9e;
+}
+
+.ask-box button {
+  font: inherit;
+}
+
+.ask-box button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.ask-box .answer {
+  margin: 0.6rem 0 0;
+  line-height: 1.5;
+}
+
+.ask-box .note {
+  margin: 0 0 0.5rem;
+}
+
 :focus-visible {
   outline: 2px solid #ffd479;
   outline-offset: 2px;
@@ -525,12 +664,16 @@ body {
     min-height: 2.75rem;
   }
 
+  /* 44 px with the padding inside: wider, the way in to the accounts no longer fits in the
+   * first line of a phone and the header grows by a line. */
   .languages a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     min-width: 2.75rem;
     min-height: 2.75rem;
+    padding-inline: 0.3rem;
   }
 
   .controls a,
@@ -540,7 +683,7 @@ body {
     min-height: 2.75rem;
   }
 
-  #panel button {
+  #panel .close {
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -553,6 +696,15 @@ body {
   /* 2 x 0.8rem and a line of 1.4: about 47 px, like the buttons. */
   #panel summary {
     padding-block: 0.8rem;
+  }
+
+  #panel .series button,
+  #panel .series select,
+  .ask-box summary,
+  .ask-box button,
+  .ask-box select,
+  .ask-box input {
+    min-height: 2.75rem;
   }
 }
 
@@ -572,14 +724,24 @@ body {
 /* A narrow screen (a phone, a tablet upright): the panel is a sheet from the bottom, the credits
  * go under it across the whole width, and the legend gives way while the sheet is open. */
 @media (max-width: 52rem) {
+  /* The legend goes above the box of the questions, which is in the corner below it. */
   .legend {
-    bottom: calc(var(--bottom) + 1.9rem);
+    bottom: calc(var(--bottom) + 1.9rem + var(--ask-closed));
   }
 
-  /* The credits of the map of the air quality are longer (three lines on a phone), so the legend of
-   * that map goes higher. main.ts puts the class `air-view` in #app. */
+  /* The credits of the map of the air quality are longer (three lines on a phone), so the legend
+   * and the box of the questions of that map go higher. main.ts puts the class `air-view` in #app. */
   .air-view .legend {
+    bottom: calc(var(--bottom) + 3.4rem + var(--ask-closed));
+  }
+
+  .air-view .ask-box {
     bottom: calc(var(--bottom) + 3.4rem);
+  }
+
+  /* Closed, the box of the questions is as wide as its title, not as the screen. */
+  .ask-box:not(:has(details[open])) {
+    width: auto;
   }
 
   .air-view #panel {
@@ -610,6 +772,23 @@ body {
   #panel:not([hidden]) ~ .legend {
     display: none;
   }
+
+  /* The box of the questions goes above the sheet while it is open. */
+  .ask-box {
+    bottom: calc(var(--bottom) + 1.9rem);
+    max-height: 50%;
+  }
+
+  #panel:not([hidden]) ~ .ask-box {
+    right: var(--right);
+    bottom: calc(45% + 3rem);
+    max-height: 40%;
+  }
+
+  /* The sheet of the air quality is higher (see .air-view #panel): the box too. */
+  .air-view #panel:not([hidden]) ~ .ask-box {
+    bottom: calc(45% + 4.6rem);
+  }
 }
 
 @keyframes sheet-in {
@@ -629,6 +808,23 @@ body {
 
   #caption {
     font-size: 1.1rem;
+  }
+
+  /* A long name of a pollutant would take a line of its own, and the header would reach the
+   * legend: the selector is narrower, and the name is cut at its end. */
+  .controls .emission-pollutant {
+    max-width: 13rem;
+  }
+
+  /* The panel at the side is narrow: its tables have smaller letters and less space, so that the
+   * three columns fit in it. */
+  #panel table {
+    font-size: 0.8rem;
+  }
+
+  #panel th,
+  #panel td {
+    padding-inline: 0.25rem;
   }
 
   .caption h1 {
@@ -677,184 +873,5 @@ body {
 
   #panel:not([hidden]) ~ .legend {
     display: none;
-  }
-}
-
-/* The series of a station, under its table: a plain button (not the round close button), the
- * choices, and a chart of a fixed height. */
-#panel .series {
-  margin: 0.6rem 0 0.8rem;
-}
-
-#panel .series button {
-  width: auto;
-  height: auto;
-  min-height: 2.25rem;
-  padding: 0.35rem 1rem;
-  border-radius: 6px;
-  font-size: 0.95rem;
-}
-
-#panel .series label {
-  display: block;
-  margin: 0.4rem 0;
-  font-size: 0.9rem;
-}
-
-#panel .series select {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: 0.2rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--paper-line);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-}
-
-#panel .series-chart {
-  position: relative;
-  height: 12rem;
-  margin: 0.6rem 0;
-}
-
-#panel .series .note {
-  margin: 0.3rem 0;
-  font-size: 0.85rem;
-  color: #4a5f66;
-}
-
-@media (pointer: coarse) {
-  #panel .series button,
-  #panel .series select {
-    min-height: 2.75rem;
-  }
-}
-
-/* The questions to a language model: a small box in the bottom right corner, always there. It opens
- * and closes from its title line. Next to the panel when the panel is open on the right. */
-.ask-box {
-  position: absolute;
-  right: var(--right);
-  bottom: var(--bottom);
-  z-index: 2;
-  width: min(20rem, calc(100% - var(--left) - var(--right)));
-  max-height: 60%;
-  box-sizing: border-box;
-  overflow-y: auto;
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
-  font-size: 0.9rem;
-}
-
-/* Next to the panel, and above the credits, which then reach that far. */
-#panel:not([hidden]) ~ .ask-box {
-  right: calc(var(--right) + var(--panel-width) + var(--gap));
-  bottom: calc(var(--bottom) + 2.8rem);
-}
-
-.ask-box a {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-.ask-box summary {
-  padding: 0.55rem 0.8rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.ask-box details[open] {
-  padding: 0 0.8rem 0.8rem;
-}
-
-.ask-box details[open] summary {
-  margin: 0 -0.8rem 0.4rem;
-}
-
-.ask-box .about {
-  margin: 0 0 0.6rem;
-}
-
-.ask-box label {
-  display: block;
-  margin: 0 0 0.5rem;
-}
-
-.ask-box select,
-.ask-box input {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  margin: 0.2rem 0 0.5rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--paper-line);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-}
-
-/* The questions about a unit while none is open: there, but in another colour, and not chosen. */
-.ask-box option.needs-unit:disabled {
-  color: #8a9a9e;
-}
-
-.ask-box button {
-  min-height: 2.25rem;
-  padding: 0.35rem 1rem;
-  border: 1px solid var(--paper-line);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.ask-box button:hover {
-  background: #e0e8e5;
-}
-
-.ask-box button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
-.ask-box .answer {
-  margin: 0.6rem 0 0;
-  line-height: 1.5;
-}
-
-.ask-box .note {
-  margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  color: #4a5f66;
-}
-
-@media (pointer: coarse) {
-  /* A finger needs 44 px, like the buttons of the panel. */
-  .ask-box summary,
-  .ask-box button,
-  .ask-box select,
-  .ask-box input {
-    min-height: 2.75rem;
-  }
-}
-
-/* A narrow screen: the panel is a sheet from the bottom, so the box goes above it while it is open. */
-@media (max-width: 52rem) {
-  .ask-box {
-    bottom: calc(var(--bottom) + 1.9rem);
-    max-height: 50%;
-  }
-
-  #panel:not([hidden]) ~ .ask-box {
-    right: var(--right);
-    bottom: calc(45% + 3rem);
-    max-height: 40%;
   }
 }

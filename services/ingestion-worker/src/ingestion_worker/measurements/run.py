@@ -52,33 +52,28 @@ def run_measurements(
         stations_file = fetch(f"{API}/stations")
         county_files = [fetch(HOURLY.format(county=c, start=start, end=end)) for c in COUNTIES]
 
-        stations = parse_stations(stations_file.decode())
+        stations, stations_rejected = parse_stations(stations_file.decode())
         values, tried, rejected_parsing, kinds, hours_sent = [], 0, 0, {}, 0
         for file in county_files:
             parsed = parse_measurements(file.decode())
             values += parsed.accepted
             tried += parsed.rows_read
-            rejected_parsing += len(parsed.rejected)
+            rejected_parsing += parsed.rejected
             kinds.update(parsed.meteo_only)  # each station is in one county only
             hours_sent += parsed.hours
         # One empty county can happen; all three at once means the API is giving no data.
         if hours_sent == 0:
             raise ValueError("the measurements answer has no hours in any county")
 
-        stations_left_out = load_stations(session, stations.accepted)
+        stations_left_out = load_stations(session, stations)
         values_left_out = load_measurements(session, values)
         mark_meteo_only(session, kinds)
 
         run.file_hash = hashlib.sha256(stations_file + b"".join(county_files)).hexdigest()
-        run.rows_read = len(stations.accepted) + len(stations.rejected) + tried
-        run.rows_loaded = (len(stations.accepted) - len(stations_left_out)) + (
-            len(values) - len(values_left_out)
-        )
+        run.rows_read = len(stations) + stations_rejected + tried
+        run.rows_loaded = (len(stations) - stations_left_out) + (len(values) - values_left_out)
         run.rows_rejected = (
-            len(stations.rejected)
-            + len(stations_left_out)
-            + rejected_parsing
-            + len(values_left_out)
+            stations_rejected + stations_left_out + rejected_parsing + values_left_out
         )
 
     track_run(engine, SOURCE, HOURLY.format(county="*", start="*", end="*"), work)

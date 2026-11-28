@@ -37,6 +37,7 @@ def test_every_refused_sign_up_is_the_same_answer(admin_client, fake_accounts):
         # the admin of Grafana, written with capitals and spaces
         sign_up(admin_client, " GrafanaAdmin ", PASSWORD),
         sign_up(admin_client, "user2", "abcd"),  # a short password
+        sign_up(admin_client, "user2", "abcdefgh1"),  # no special character
         sign_up(admin_client, "user3", PASSWORD, again="another-password-1"),  # typed twice wrong
         sign_up(admin_client, "a b", PASSWORD),  # a bad name
     ]

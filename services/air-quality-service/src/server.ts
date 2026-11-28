@@ -8,17 +8,16 @@ if (!url) {
   process.exit(1);
 }
 
-// The pool is made before the application, and the application owns the log: until it exists a
-// lost connection has nowhere to go.
-let report: (error: Error & { code?: string }) => void = () => undefined;
-const pool = createPool(url, (error) => report(error));
+const pool = createPool(url);
 const app = await buildApp({ db: pool });
-// Only the code of the error: its message can name the host and the user.
-report = (error) => app.log.error({ code: error.code }, "database connection lost");
+// A connection that is idle when Postgres restarts or the network fails makes the pool emit
+// `error`; without a listener Node ends the process. The pool opens a new connection the next
+// time it is asked. Only the code of the error is logged: its message can name the host and the user.
+pool.on("error", (error: Error & { code?: string }) => app.log.error({ code: error.code }, "database connection lost"));
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
-    void app.close().then(() => pool.close()).then(() => process.exit(0));
+    void app.close().then(() => pool.end()).then(() => process.exit(0));
   });
 }
 

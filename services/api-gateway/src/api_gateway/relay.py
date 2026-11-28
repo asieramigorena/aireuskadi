@@ -24,37 +24,20 @@ HOP_BY_HOP = {
     "transfer-encoding",
     "upgrade",
 }
-# Also not sent: the cookies (each route says which ones go), and the headers about who the visitor
-# is, which the browser can write and the service behind could believe.
-NOT_SENT = HOP_BY_HOP | {
-    "host",
-    "cookie",
-    "content-length",
-    "x-real-ip",
-    "forwarded",
-    "true-client-ip",
-    "x-client-ip",
-    "client-ip",
-    "x-cluster-client-ip",
-    "x-original-forwarded-for",
-    # Who the person is, for the auth service: only the gateway says it (admin.py).
-    "x-person",
-}
-# Security fix by Claude (audit 2026-11-26): the headers of the tunnels and every x-forwarded-.
-NOT_SENT_PREFIXES = ("x-webauth-", "x-forwarded-", "cf-", "tailscale-")
+# Also not sent: the cookies (each route says which ones go), and the one header that the auth
+# service believes: who the person is, which only the gateway says (admin.py).
+NOT_SENT = HOP_BY_HOP | {"host", "cookie", "content-length", "x-person"}
 # httpx gives the body already uncompressed and Response counts its length again; the server of
 # the gateway writes its own date.
 NOT_RETURNED = HOP_BY_HOP | {"content-length", "content-encoding", "date"}
 
 
 def headers_to_send(request: Request) -> dict:
-    """The headers of the browser that can go on. None starting with x-webauth-: Grafana trusts
-    those, so only the gateway sets them. None about who the visitor is or where they came from
-    either: x-forwarded-* and those of the tunnels (cf-* of Cloudflare, tailscale-* of Tailscale),
-    which the browser can write too and the services behind do not need."""
+    """The headers of the browser that can go on. None starting with x-webauth-: Grafana believes
+    those, so only the gateway sets them."""
     headers = {}
     for name, value in request.headers.items():
-        if name not in NOT_SENT and not name.startswith(NOT_SENT_PREFIXES):
+        if name not in NOT_SENT and not name.startswith("x-webauth-"):
             headers[name] = value
     return headers
 
