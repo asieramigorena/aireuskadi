@@ -10,8 +10,8 @@ from ingestion_worker.boundaries.run import run_boundaries
 from ingestion_worker.common.download import download, url_exists
 from ingestion_worker.common.editions import newest_edition
 from ingestion_worker.eprtr.run import URL as EPRTR_URL
-from ingestion_worker.eprtr.run import run_eprtr
-from ingestion_worker.eprtr.years import latest_loaded_year, years_to_load
+from ingestion_worker.eprtr.run import read_update, run_eprtr
+from ingestion_worker.eprtr.years import latest_loaded_year, years_to_load, years_without_date
 from ingestion_worker.inventory.run import edition_exists, run_inventory
 from ingestion_worker.measurements.run import measurements_hours, run_measurements
 from ingestion_worker.scheduler import Job, read_history
@@ -40,6 +40,11 @@ def default_jobs(
         # Only an edition that exists is asked for: a 404 would be recorded as a failed run.
         for year in years_to_load(latest(), exists, now().year):
             run_eprtr(engine, year, fetch=fetch)
+        # A loaded year that still has no date of its last update: only its catalog page is read.
+        with Session(engine) as session:
+            undated = years_without_date(session)
+        for year in undated:
+            read_update(engine, year, fetch=fetch)
 
     def measurements() -> None:
         past = read_history(engine).get("measurements")
