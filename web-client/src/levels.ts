@@ -8,8 +8,6 @@ const DISTRICTS_BELOW = 8.2;
 const TERRITORIES_BELOW = 7.6;
 
 export function levelForZoom(zoom: number): Level {
-  // A zoom that is not a number fails both comparisons and gets the most detailed level, which is
-  // the one that always exists.
   if (zoom < TERRITORIES_BELOW) return "territory";
   if (zoom < DISTRICTS_BELOW) return "district";
   return "municipality";

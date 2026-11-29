@@ -15,7 +15,8 @@ import httpx
 from aireuskadi_http import problem
 from fastapi import APIRouter, Header, Path, Query, Request, Response
 
-from api_gateway.admin import session_name
+from api_gateway.admin import who_is
+from api_gateway.rate_limit import person_of
 from api_gateway.routes import UNIT_CODE, ask, compose_card, json_or_none
 
 router = APIRouter()
@@ -26,6 +27,8 @@ UNIT_SECONDS = 7 * 24 * 3600
 GENERAL_SECONDS = 30 * 24 * 3600
 NOT_AVAILABLE = "The text is not available right now."
 TOO_MANY = "Too many questions right now."
+TOO_MANY_KEYS = "Too many requests with a key right now: try again later."
+TOO_MANY_LISTS = "Too many requests for the list of models right now."
 TOPIC = r"^(who_ratio|density|pollutant:[A-Z0-9_]{1,20})$"
 
 Language = Literal["eu", "es", "en"]
@@ -112,6 +115,13 @@ def general_key(topic: str, lang: str, provider: str, model: str) -> str:
     return f"general:{topic}:{lang}:{provider}:{model}"
 
 
+def key_try_allowed(request: Request) -> bool:
+    """Counts one request that sends a key to a provider, for the person (rate_limit.py). The
+    insight service counts per account, and a person can make several accounts: without this they
+    could try many stolen keys. Security fix by Claude (audit 2026-11-26)."""
+    return request.app.state.key_tries.allows(person_of(request))
+
+
 async def answer(
     request: Request, key: str, seconds: int, question: dict, llm: dict[str, str]
 ) -> Response:
@@ -122,6 +132,8 @@ async def answer(
         kept = await cache.get(key)
         if kept is not None:
             return Response(kept, media_type="application/json")
+    if not key_try_allowed(request):
+        return problem(HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY_KEYS)
     try:
         written = await request.app.state.insight.post("/insight", json=question, headers=llm)
     except httpx.HTTPError:
@@ -146,9 +158,10 @@ async def answer(
 async def llm_headers(request: Request, provider: str, model: str, key: str) -> dict | None:
     """What the insight service needs to ask the model for this person, in headers (never in the
     body, never logged), or None without a session: only someone logged in can ask."""
-    account = await session_name(request)
-    if account is None:
+    who = await who_is(request)
+    if who is None:
         return None
+    account = who["username"]
     return {
         "X-LLM-Provider": provider,
         "X-LLM-Model": model,
@@ -220,9 +233,14 @@ async def general_insight(
 async def llm_models(request: Request, provider: Provider, x_llm_key: LlmKey):
     """The models that the key of the person can use at the provider, for the list of the panel.
     Not kept: the list depends on the key."""
-    if await session_name(request) is None:
+    who = await who_is(request)
+    if who is None:
         return problem(HTTPStatus.UNAUTHORIZED, NOT_LOGGED_IN)
-    headers = {"X-LLM-Provider": provider, "X-LLM-Key": x_llm_key}
+    account = who["username"]
+    # The account too: the insight service counts the lists of each one.
+    headers = {"X-LLM-Provider": provider, "X-LLM-Key": x_llm_key, "X-Account": account}
+    if not key_try_allowed(request):
+        return problem(HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY_KEYS)
     try:
         answer = await request.app.state.insight.get("/models", headers=headers)
     except httpx.HTTPError:
@@ -230,7 +248,7 @@ async def llm_models(request: Request, provider: Provider, x_llm_key: LlmKey):
     if answer.status_code == 403:
         return problem(HTTPStatus.FORBIDDEN, KEY_REFUSED)
     if answer.status_code == 429:
-        return problem(HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY)
+        return problem(HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY_LISTS)
     try:
         names = answer.json()["models"] if answer.status_code == 200 else None
     except (ValueError, KeyError, TypeError):

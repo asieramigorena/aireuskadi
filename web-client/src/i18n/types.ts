@@ -3,9 +3,6 @@
 
 export type Language = "eu" | "es" | "en";
 
-/** The pollutants that the stations measure and that have a WHO guideline. */
-export type AirCode = "NO2" | "PM25" | "PM10" | "O3" | "SO2" | "CO";
-
 export interface Texts {
   // How the numbers and the dates are written. The dictionary says it and the browser is not asked:
   // the data of a language can be missing from a browser (the Chromium of a Linux distribution writes
@@ -28,6 +25,7 @@ export interface Texts {
   emissionsCredit: string;
   airCredit: (attribution: string) => string;
   loadingMap: string;
+  pageDescription: string;
   pageNotFound: string;
 
   // What is said when a call fails.
@@ -55,6 +53,11 @@ export interface Texts {
   partialDay: (hours: number) => string;
   /** A day, the name of the month, and the time ("11 Nov, 14:00 UTC"). */
   hour: (day: string, month: string, time: string) => string;
+  /** A day (of an update), with the month already written: 28 Sep 2026. */
+  day: (day: string, month: string, year: string) => string;
+  /** The date of the last update of the data, which the legal notice of Open Data Euskadi asks
+   * to mention with them. */
+  updatedOn: (day: string) => string;
 
   // The panel of a unit.
   closePanel: string;
@@ -81,9 +84,8 @@ export interface Texts {
   legendNote: string;
   legendNoStationOrRatio: string;
 
-  // The names of the pollutants. The API gives them in English (the dictionary of English has none of
-  // the emissions): the other languages name each code, and the API name is the fallback.
-  airPollutants: Record<AirCode, string>;
+  // The names of the pollutants in each language. English names only some, with the names of the API;
+  // a code that is missing takes the name that the API gave, else its code.
   pollutants: Record<string, string>;
   // The trend of the inventory (GET /inventory).
   trendLink: string;
@@ -96,7 +98,22 @@ export interface Texts {
   noInventory: string;
   nfrParticlesNote: string;
 
-  // The questions to a language model about a unit (insight-service).
+  // The series of a pollutant at a station, in its block of the panel (series.ts).
+  seriesButton: string;
+  seriesPollutantLabel: string;
+  seriesPeriodLabel: string;
+  seriesPeriods: Record<"day" | "week" | "month", string>;
+  seriesGuideline: (period: "24h" | "8h", value: string) => string;
+  seriesNoGuideline: string;
+  seriesHourlyNote: string;
+  seriesDailyNote: string;
+  seriesEightHourDaily: string;
+  seriesWhoLabel: string;
+  seriesEmpty: string;
+  seriesValue: string;
+  seriesTime: string;
+  seriesTableCaption: (pollutant: string) => string;
+  // The questions to a language model (insight-service), in the box of a corner of the map (ask.ts).
   /** The line that opens the box of the questions, in its corner of the map. */
   askTitle: string;
   askChooseUnit: string;
@@ -126,8 +143,6 @@ export interface Texts {
   questionWhoRatio: string;
   questionDensity: string;
   questionPollutant: (name: string) => string;
-  /** The names of the pollutants of the inventory. */
-  inventoryPollutants: Record<string, string>;
   /** The names of the sectors, by classification and code ("SNAP-07", "NFR-1"); a sector that is not
    * here keeps the name of the source (in Spanish). */
   sectors: Record<string, string>;

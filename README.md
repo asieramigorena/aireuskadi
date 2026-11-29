@@ -13,10 +13,10 @@ It brings together:
 - **Regional trend 1990-2024** by pollutant and sector, from the Basque emissions inventory (planned).
 
 The unit of the map is the municipality (INE code). Districts and the three historical territories
-add up their municipalities. The page is in Basque, Spanish and English: it follows the language of
-the browser, and `?lang=eu|es|en` chooses one.
+add up their municipalities. The page is in Basque; Spanish and English can be chosen with its
+buttons or with `?lang=es|en`.
 
-It is published at <https://aireuskadi.taila95ab4.ts.net>.
+It is published at <https://aireuskadi.eus>.
 
 ## Run it locally
 
@@ -79,10 +79,6 @@ uv run --env-file .env python -m ingestion_worker.main boundaries
 Anyone can sign up at <http://127.0.0.1:8080/user> and ask a language model about the data from the
 panel of a municipality, with their own key (Groq, OpenRouter, Gemini, Mistral, Ollama, OpenAI): the
 key stays in the tab and is never kept.
-
-To show your own copy on the internet, `tunnel/` has a Tailscale Funnel that publishes only the
-gateway. Put an auth key in `TS_AUTHKEY` of `.env` and run
-`docker compose --profile tunnel up -d tunnel` (`docker compose stop tunnel` turns it off).
 
 To stop it all: `docker compose --profile '*' down` (add `-v` to delete the data too).
 

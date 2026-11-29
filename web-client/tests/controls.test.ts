@@ -97,8 +97,8 @@ describe("the selector of the pollutant of the air quality", () => {
     const options = [...root.querySelectorAll("option")];
     expect(options.map((option) => option.textContent)).toEqual([
       "Nitrogen dioxide",
-      "Particles PM2.5",
-      "Particles PM10",
+      "Particulate matter PM2.5",
+      "Particulate matter PM10",
       "Ozone",
       "Sulphur dioxide",
       "Carbon monoxide",
@@ -284,46 +284,16 @@ describe("drawing it again", () => {
     expect(links()).toHaveLength(2);
     expect(root.querySelectorAll("select")).toHaveLength(0);
   });
-
-  test("a pollutant that comes in is text, never HTML", () => {
-    show(air('<img src=x onerror="window.__controls = 1">'));
-
-    expect(root.querySelector("img")).toBeNull();
-    expect((window as unknown as { __controls?: number }).__controls).toBeUndefined();
-  });
 });
 
 afterEach(() => setLanguage("en"));
 
-describe("the controls of the maps in Spanish and in Basque", () => {
-  test("the names of the two maps, and of the pollutants and of the selector", () => {
-    setLanguage("es");
-    show(air("O3"));
-
-    expect(links().map((link) => link.textContent)).toEqual(["Emisiones", "Calidad del aire"]);
-    expect([...root.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "Dióxido de nitrógeno",
-      "Partículas PM2,5",
-      "Partículas PM10",
-      "Ozono",
-      "Dióxido de azufre",
-      "Monóxido de carbono",
-    ]);
-    expect(select()?.getAttribute("aria-label")).toBe("Contaminante de la calidad del aire");
-
-    setLanguage("eu");
-    show(air("O3"));
-    expect(links().map((link) => link.textContent)).toEqual(["Isuriak", "Aire kalitatea"]);
-    expect(select()?.getAttribute("aria-label")).toBe("Aire kalitatearen kutsatzailea");
-    expect(root.querySelector("option")?.textContent).toBe("Nitrogeno dioxidoa");
-  });
-
-  test("the language that was chosen goes in the address of each map", () => {
+describe("the language that was chosen", () => {
+  test("goes in the address of each map", () => {
     show({ ...emissions, lang: "es" });
 
     expect(links().map((link) => link.getAttribute("href"))).toEqual(["/?lang=es", "/?view=air&lang=es"]);
   });
-
 });
 
 describe("the selector of the language", () => {

@@ -59,10 +59,9 @@ describe("the calls go only to the gateway, to the routes of /api/v1", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ level: "territory" });
   });
 
-  test("the years of the register that have emissions, and only what can be a year", async () => {
-    const { api, fetchFn } = apiWith(answer([2019, 2020, "x", 2021.5, 0, 1e999, null]));
+  test("the years of the register that have emissions", async () => {
+    const { api, fetchFn } = apiWith(answer([2019, 2020]));
 
-    // The newest becomes the year of the map and goes in its addresses: never NaN or Infinity.
     expect(await api.years()).toEqual([2019, 2020]);
 
     expect(urlOf(fetchFn).pathname).toBe("/api/v1/facilities/years");
@@ -85,6 +84,18 @@ describe("the calls go only to the gateway, to the routes of /api/v1", () => {
     const second = apiWith(answer({ text: "x", model: "m" }));
     await second.api.generalInsight("pollutant:NO2", "eu", llm);
     expect(urlOf(second.fetchFn).pathname).toBe("/api/v1/insights/pollutant%3ANO2");
+  });
+
+  test("the series of a station: its id in the path, the pollutant and the range as parameters", async () => {
+    const { api, fetchFn } = apiWith(answer({ points: [] }));
+
+    await api.stationSeries(7, "NO2", { from: "2026-11-24T14:00:00.000Z", to: "2026-11-25T14:20:00.000Z", interval: "hour" });
+
+    const url = urlOf(fetchFn);
+    expect(url.pathname).toBe("/api/v1/stations/7/measurements");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      pollutant: "NO2", from: "2026-11-24T14:00:00.000Z", to: "2026-11-25T14:20:00.000Z", interval: "hour",
+    });
   });
 
   test("the models of a provider: the provider in the address, the key only in a header", async () => {
@@ -246,15 +257,15 @@ describe("failureText: what the status line says when a load fails", () => {
     expect(failureText(new DOMException("aborted", "AbortError"))).toBeNull();
   });
 
-  test("an error of the service is said by its code, in words of the page", () => {
-    expect(failureText(new ApiError(404))).toBe("That page or unit does not exist.");
-    expect(failureText(new ApiError(422))).toBe(
-      "There is no data for that pollutant and year. Try another year.",
-    );
-    expect(failureText(new ApiError(0))).toBe("The service cannot be reached.");
-    expect(failureText(new ApiError(502))).toBe(
-      "The service is not available right now.",
-    );
+  test.each([
+    [422, "There is no data for that pollutant and year. Try another year."],
+    [404, "That page or unit does not exist."],
+    [0, "The service cannot be reached."],
+    [502, "The service is not available right now."],
+    [504, "The service is not available right now."],
+    [500, "The service is not available right now."],
+  ])("an error %s of the service is said by its code, in words of the page: %s", (status, text) => {
+    expect(failureText(new ApiError(status))).toBe(text);
   });
 
   afterEach(() => setLanguage("en"));

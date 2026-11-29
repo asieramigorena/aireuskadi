@@ -1,13 +1,14 @@
 """GET /inventory: the yearly emissions of the whole Basque Country by sector, from the inventory
 of the Basque Government (1990 to the last edition). There is no municipality in it."""
 
+from datetime import date
 from typing import Annotated, Literal
 
-from aireuskadi_db import ActivitySector, InventoryEmission
+from aireuskadi_db import ActivitySector, InventoryEmission, SourceUpdate
 from aireuskadi_http import INVALID_REQUEST, NOT_FOUND
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from emissions_service.database import SessionDep
@@ -37,6 +38,9 @@ class InventoryPointOut(BaseModel):
 
 class InventoryOut(BaseModel):
     attribution: str
+    # The last update of the edition, which the legal notice of Open Data Euskadi asks to mention;
+    # null while its catalog page has not been read.
+    updated_on: date | None
     pollutant: str
     unit: str
     classification: str
@@ -77,8 +81,19 @@ def inventory(
     rows = session.execute(query).all()
     if not rows:
         raise StarletteHTTPException(404, "No inventory data for this selection.")
+    # The edition that is loaded is the last year of the pollutant (the edition 1990-2024 ends in
+    # 2024), whatever years were asked for.
+    edition = select(func.max(InventoryEmission.year)).where(
+        InventoryEmission.pollutant_code == pollutant
+    )
+    updated_on = session.scalar(
+        select(SourceUpdate.updated_on).where(
+            SourceUpdate.source == "inventory", SourceUpdate.edition == edition.scalar_subquery()
+        )
+    )
     return InventoryOut(
         attribution=ATTRIBUTION,
+        updated_on=updated_on,
         pollutant=pollutant,
         unit=rows[0].unit,
         classification=classification,

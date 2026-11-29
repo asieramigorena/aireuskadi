@@ -4,8 +4,8 @@
 // seeing the chart.
 import { BarController, BarElement, CategoryScale, Chart, Legend, LinearScale, Tooltip } from "chart.js";
 import { ApiError } from "./api";
-import { isPlainClick } from "./controls";
-import { formatTonnes } from "./format";
+import { appLink, el, fillSelect } from "./dom";
+import { formatDay, formatTonnes, pollutantName } from "./format";
 import { texts } from "./i18n";
 import { trendUrl, type Classification, type Selection } from "./router";
 import type { Inventory } from "./types";
@@ -14,9 +14,9 @@ import type { Inventory } from "./types";
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
 /** The pollutants of the inventory, in the order of its sheets; methane is only a total. */
-export const INVENTORY_POLLUTANTS = ["NOX", "SOX", "NH3", "NMVOC", "CO", "TSP", "PM10", "PM25", "CH4"];
+const INVENTORY_POLLUTANTS = ["NOX", "SOX", "NH3", "NMVOC", "CO", "TSP", "PM10", "PM25", "CH4"];
 
-export interface TrendSeries {
+interface TrendSeries {
   years: number[];
   /** One per sector, with its tonnes in each year of `years` (0 if it has none that year). */
   sectors: { code: string; name: string; values: number[] }[];
@@ -56,38 +56,12 @@ export async function loadTrend(
   }
 }
 
-/** Which control of the trend has the focus of the keyboard, to give it back after the panel is
- * drawn again (each choice draws it again). */
-export function focusedTrendControl(root: HTMLElement): "pollutant" | "sectors" | null {
-  const active = document.activeElement;
-  if (!active || !root.contains(active)) return null;
-  if (active.matches(".trend select")) return "pollutant";
-  if (active.matches("a.sectors")) return "sectors";
-  return null;
-}
-
-export function restoreTrendFocus(root: HTMLElement, which: "pollutant" | "sectors" | null): void {
-  if (which === "pollutant") root.querySelector<HTMLElement>(".trend select")?.focus();
-  // The sectors that were chosen are the ones that are marked now.
-  if (which === "sectors") root.querySelector<HTMLElement>("a.sectors[aria-current='true']")?.focus();
-}
-
-/** The name of a pollutant of the inventory in the language of the page (its code otherwise). */
-export const inventoryPollutantName = (code: string) => own(texts().inventoryPollutants, code) ?? code;
-
 /** The title of the panel: the pollutant and the years that the inventory has. */
 export function trendTitle(pollutant: string, inventory: Inventory | null): string {
-  const name = inventoryPollutantName(pollutant);
+  const name = pollutantName(pollutant);
   if (!inventory || inventory.series.length === 0) return name;
   const { years } = trendSeries(inventory);
   return texts().trendTitle(name, years[0], years[years.length - 1]);
-}
-
-function paragraph(text: string, className?: string): HTMLParagraphElement {
-  const node = document.createElement("p");
-  node.textContent = text;
-  if (className) node.className = className;
-  return node;
 }
 
 /** What goes in the panel under its title: the choice of the pollutant and of the sectors, the
@@ -98,60 +72,49 @@ export function trendSection(
   classification: Classification,
   navigate: (url: string) => void,
 ): HTMLElement {
-  const section = document.createElement("section");
-  section.className = "trend";
+  const section = el("section", undefined, "trend");
 
-  const choice = document.createElement("select");
+  const choice = el("select");
   choice.setAttribute("aria-label", texts().inventoryPollutantLabel);
-  const codes = INVENTORY_POLLUTANTS.includes(selection.pollutant) ? INVENTORY_POLLUTANTS : [...INVENTORY_POLLUTANTS, selection.pollutant];
-  for (const code of codes) {
-    const option = document.createElement("option");
-    option.value = code;
-    option.textContent = inventoryPollutantName(code);
-    choice.append(option);
-  }
-  choice.value = selection.pollutant;
+  // A pollutant that the address says and that is not in the list is added (fillSelect).
+  fillSelect(choice, INVENTORY_POLLUTANTS.map((code) => [code, pollutantName(code)]), selection.pollutant);
   choice.addEventListener("change", () => navigate(trendUrl({ ...selection, pollutant: choice.value }, classification)));
   section.append(choice);
 
   // Methane has no sectors: there is nothing to choose.
   if (selection.pollutant !== "CH4") {
-    const choices = document.createElement("nav");
+    const choices = el("nav");
     choices.setAttribute("aria-label", texts().sectorsLabel);
     for (const kind of ["SNAP", "NFR"] as const) {
-      const link = document.createElement("a");
+      const link = appLink(kind, trendUrl(selection, kind), navigate);
       link.className = "sectors";
-      link.textContent = kind;
-      link.setAttribute("href", trendUrl(selection, kind));
       if (kind === classification) link.setAttribute("aria-current", "true");
-      link.addEventListener("click", (event) => {
-        if (!isPlainClick(event)) return;
-        event.preventDefault();
-        navigate(trendUrl(selection, kind));
-      });
       choices.append(link);
     }
     section.append(choices);
   }
 
   if (!inventory || inventory.series.length === 0) {
-    section.append(paragraph(texts().noInventory, "none"));
+    section.append(el("p", texts().noInventory, "none"));
     return section;
   }
-  if (selection.pollutant === "CH4") section.append(paragraph(texts().methaneTotalOnly, "note"));
-  if (classification === "NFR" && selection.pollutant === "TSP") section.append(paragraph(texts().nfrParticlesNote, "note"));
+  if (selection.pollutant === "CH4") section.append(el("p", texts().methaneTotalOnly, "note"));
+  if (classification === "NFR" && selection.pollutant === "TSP") section.append(el("p", texts().nfrParticlesNote, "note"));
 
   // The chart is a picture: its words are the totals of the first and the last year.
   const { years, sectors } = trendSeries(inventory);
   const total = (index: number) => sectors.reduce((sum, sector) => sum + sector.values[index], 0);
   const last = years.length - 1;
-  const canvas = document.createElement("canvas");
+  const canvas = el("canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", texts().trendSummary(formatTonnes(total(0)), years[0], formatTonnes(total(last)), years[last]));
-  const box = document.createElement("div");
-  box.className = "chart";
+  const box = el("div", undefined, "chart");
   box.append(canvas);
-  section.append(box, lastYearTable(sectors, years[last], last), paragraph(inventory.attribution, "credit"));
+  // The source and the last update of its edition, which the legal notice of Open Data Euskadi asks
+  // to mention.
+  const credit = el("p", inventory.attribution, "credit");
+  if (inventory.updated_on) credit.textContent += `. ${texts().updatedOn(formatDay(inventory.updated_on))}`;
+  section.append(box, lastYearTable(sectors, years[last], last), credit);
   return section;
 }
 
@@ -159,23 +122,17 @@ export function trendSection(
  * aloud but not shown. It goes inside a box that is not seen: a table hidden by itself still showed
  * its caption in some browsers, and the tables of the panel have a width of their own. */
 function lastYearTable(sectors: TrendSeries["sectors"], year: number, index: number): HTMLDivElement {
-  const hidden = document.createElement("div");
-  hidden.className = "visually-hidden";
-  const table = document.createElement("table");
-  const caption = document.createElement("caption");
-  caption.textContent = texts().trendTableCaption(year);
-  const body = document.createElement("tbody");
+  const hidden = el("div", undefined, "visually-hidden");
+  const table = el("table");
+  const body = el("tbody");
   for (const sector of sectors) {
-    const row = document.createElement("tr");
-    const name = document.createElement("th");
+    const row = el("tr");
+    const name = el("th", sector.name);
     name.scope = "row";
-    name.textContent = sector.name;
-    const value = document.createElement("td");
-    value.textContent = formatTonnes(sector.values[index]);
-    row.append(name, value);
+    row.append(name, el("td", formatTonnes(sector.values[index])));
     body.append(row);
   }
-  table.append(caption, body);
+  table.append(el("caption", texts().trendTableCaption(year)), body);
   hidden.append(table);
   return hidden;
 }
@@ -184,10 +141,10 @@ function lastYearTable(sectors: TrendSeries["sectors"], year: number, index: num
 // and a white line between the parts of a bar so that two neighbours are told apart.
 const COLOURS = ["#1f6f8b", "#b5502b", "#3d405b", "#3b7a57", "#8a6100", "#6d597a", "#a03e58", "#2f5f86", "#1b7470", "#6b5a00", "#4f596b"];
 
-/** Draws the stacked bars of the series in the canvas; the caller destroys the chart before the
- * panel is drawn again. */
-export function drawTrendChart(canvas: HTMLCanvasElement, series: TrendSeries): Chart {
-  return new Chart(canvas, {
+/** Draws the stacked bars of the series in the canvas; main.ts destroys the chart before the panel
+ * is drawn again. */
+export function drawTrendChart(canvas: HTMLCanvasElement, series: TrendSeries): void {
+  new Chart(canvas, {
     type: "bar",
     data: {
       labels: series.years.map(String),

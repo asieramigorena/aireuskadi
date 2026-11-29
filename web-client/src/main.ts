@@ -1,22 +1,24 @@
 // SPA entry point: it joins the router, the calls to the gateway, the map and the panel.
 import "../styles/style.css";
+import { Chart } from "chart.js";
 import { createApi, failureText } from "./api";
 import { renderControls, renderLanguages, type Choices } from "./controls";
 import { formatDensity, mapCaption } from "./format";
 import { HEXAGON_MAX_RADIUS, hexRadiusForZoom } from "./hexagons";
 import { buildAirLayers, buildLayers } from "./layers";
-import { createStatus } from "./status";
-import { detectLanguage, language, setLanguage, texts, type Language } from "./i18n";
+import { focusedControl, restoreFocus } from "./dom";
+import { language, setLanguage, texts, type Language } from "./i18n";
 import { levelForZoom } from "./levels";
 import { renderLegend } from "./legend";
 import { createMap } from "./map";
-import { applyPageTexts, setAccountName } from "./page";
+import { applyPageTexts } from "./page";
 import { askFor, renderAsk, type AskFn } from "./ask";
 import { renderPanel, type PanelView } from "./panel";
+import type { SeriesFn } from "./series";
 import { createRouter, homeUrl, parseLocation, setDefaultYear, unitUrl, type Classification, type Selection, type State } from "./router";
 import { maxDensity } from "./scale";
 import type { BoundaryCollection, Level, Point, StationCollection, UnitCollection, UnitIndicators } from "./types";
-import { drawTrendChart, focusedTrendControl, loadTrend, restoreTrendFocus, trendSeries } from "./trend";
+import { drawTrendChart, loadTrend, trendSeries } from "./trend";
 import { withIndicators } from "./units";
 import { insetFor } from "./view";
 
@@ -33,10 +35,11 @@ let stations: StationCollection | null = null;
 let units: UnitCollection | null = null;
 // The size of the hexagons follows the zoom (hexagons.ts); the map is drawn again when it changes.
 let hexRadius = HEXAGON_MAX_RADIUS;
-let legendShown = "";
 // The years and the pollutants with emissions, for their selectors: asked once (see the end of the
 // file).
 let choices: Choices = { years: [], pollutants: [] };
+// The day of the last update of each edition of the register, by year, for the credit of the map.
+let editions = new Map<number, string>();
 let lastState: State | null = null;
 
 // What is asked for once: the boundaries of each level (the same for every pollutant and year) and
@@ -44,8 +47,6 @@ let lastState: State | null = null;
 // does not ask again.
 const boundaryCache = new Map<Level, BoundaryCollection>();
 const indicatorCache = new Map<string, UnitIndicators[]>();
-// The chart of the trend that is drawn, if any: it is destroyed before the panel changes.
-let chart: { destroy(): void } | null = null;
 let mapLoad = new AbortController();
 let cardLoad = new AbortController();
 
@@ -65,8 +66,14 @@ const map = createMap(element<HTMLDivElement>("map"), (zoom) => {
 level = levelForZoom(map.initialZoom);
 hexRadius = hexRadiusForZoom(map.initialZoom);
 
-const line = createStatus(status);
-const say = line.say;
+// What the status line says, kept as a function of the language: a change of language alone writes
+// it again in the new one (a message of an earlier language is not left on the page).
+let statusText = () => "";
+
+function say(text: () => string) {
+  statusText = text;
+  status.textContent = text();
+}
 
 function draw() {
   const air = selection!.view === "air";
@@ -74,16 +81,11 @@ function draw() {
   map.setLayers(
     air ? buildAirLayers(stations, units, onUnit, hexRadius) : buildLayers(points, units, onUnit, hexRadius),
   );
-  // The legend is drawn again only when it says something else (the zoom draws the map often).
-  const legend = `${selection!.view}|${formatDensity(units ? maxDensity(units.features) : 0)}`;
-  if (legend !== legendShown) {
-    legendShown = legend;
-    renderLegend(element("legend"), selection!.view, formatDensity(units ? maxDensity(units.features) : 0));
-  }
+  renderLegend(element("legend"), selection!.view, formatDensity(units ? maxDensity(units.features) : 0));
   element("attribution").textContent = units?.attribution ?? "";
   element("app").classList.toggle("air-view", air);
   // The credit of what the map shows (the emissions, or the stations once they have arrived).
-  applyPageTexts(selection!.view, stations?.attribution ?? null);
+  writePageTexts();
 }
 
 /** Centre the map in what the panel leaves free. The layout box is read (not the one that is
@@ -101,10 +103,12 @@ let account: string | null = null;
 let shownView: PanelView | null = null;
 
 function showPanel(view: PanelView) {
-  chart?.destroy();
-  chart = null;
+  // The charts of the panel that is replaced (the trend, the series of the stations) are destroyed, so
+  // that none is left behind on a canvas that is gone.
+  for (const canvas of panel.querySelectorAll("canvas")) Chart.getChart(canvas)?.destroy();
   shownView = view;
-  renderPanel(panel, view, selection!, () => router.navigate(homeUrl(selection!)), (url) => router.navigate(url));
+  const series: SeriesFn = (id, pollutant, range) => api.stationSeries(id, pollutant, range);
+  renderPanel(panel, view, selection!, () => router.navigate(homeUrl(selection!)), (url) => router.navigate(url), series);
   fitMapToPanel();
   drawAsk();
 }
@@ -119,13 +123,21 @@ function drawAsk() {
 
 void api.me().then((name) => {
   account = name;
-  setAccountName(name);
-  if (selection) applyPageTexts(selection.view, stations?.attribution ?? null);
+  if (selection) writePageTexts();
   drawAsk();
 });
 
+/** The fixed texts of the page, for the map that is shown, with the credit of the stations once they
+ * have arrived, the account, and the last update of the edition of the year of the map. */
+function writePageTexts() {
+  applyPageTexts(selection!.view, stations?.attribution ?? null, account, editions.get(selection!.year) ?? null);
+}
+
+/** Says in the status line why a load failed; a cancelled load says nothing. A function and not the
+ * text, so that a change of language says it again in the new one. */
 function failure(error: unknown) {
-  if (failureText(error) !== null) say(() => failureText(error) ?? "");
+  const text = failureText(error);
+  if (text !== null) say(() => failureText(error) ?? text);
 }
 
 /** What the map shows, and the units of the level, in parallel: the map is drawn when both have
@@ -240,14 +252,15 @@ async function showTrend(classification: Classification) {
   cardLoad = new AbortController();
   // A choice inside the trend keeps the panel as it is while the new one comes (no "loading" in
   // between), and gives the focus of the keyboard back to the control that had it.
-  const focused = focusedTrendControl(panel);
-  if (!panel.querySelector(".trend")) showPanel({ status: "loading" });
+  const inTrend = panel.querySelector(".trend") !== null;
+  const focused = inTrend ? focusedControl(panel) : -1;
+  if (!inTrend) showPanel({ status: "loading" });
   try {
     const inventory = await loadTrend(api, selection!.pollutant, classification, cardLoad.signal);
     showPanel({ status: "trend", inventory, classification });
     const canvas = panel.querySelector("canvas");
-    if (inventory && canvas) chart = drawTrendChart(canvas, trendSeries(inventory));
-    restoreTrendFocus(panel, focused);
+    if (inventory && canvas) drawTrendChart(canvas, trendSeries(inventory));
+    restoreFocus(panel, focused);
   } catch (error) {
     const text = failureText(error);
     if (text !== null) showPanel({ status: "error", message: text });
@@ -262,9 +275,9 @@ function onState(state: State) {
     selection!.pollutant !== state.selection.pollutant ||
     selection!.year !== state.selection.year;
   const viewChanged = first || selection!.view !== state.selection.view;
-  // The language that the person chose; if none, the one that the browser asks for (English if it is
-  // neither Basque nor Spanish).
-  const wanted = state.selection.lang ?? detectLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
+  // The language that the person chose; if none, Basque: the site is .eus, the domain of the Basque
+  // language, whatever the browser asks for. Spanish and English are choices.
+  const wanted = state.selection.lang ?? "eu";
   const languageChanged = first || wanted !== language();
   selection = state.selection;
   setLanguage(wanted);
@@ -277,9 +290,8 @@ function onState(state: State) {
   if (dataChanged || languageChanged) {
     // Everything that is written is written again, in the language and for the map that is shown.
     element("caption").textContent = mapCaption(selection, pollutantNames());
-    applyPageTexts(selection.view, stations?.attribution ?? null);
-    line.refresh();
-    legendShown = "";
+    writePageTexts();
+    say(statusText);
     if (units) draw();
     else renderLegend(element("legend"), selection.view, formatDensity(0));
   }
@@ -325,8 +337,8 @@ function pollutantNames() {
   return new Map(choices.pollutants.map((pollutant) => [pollutant.code, pollutant.name]));
 }
 
-// The years and the pollutants come once, each on its own: until one comes (or if it cannot be
-// asked) there is no selector of it, and what the address says is still what is shown.
+// The years and the pollutants come once, after the map has started: the map never waits for them.
+// Until they come (or if they cannot be asked) there is no selector of them.
 void Promise.allSettled([api.years(), api.pollutants()]).then(([years, pollutants]) => {
   choices = {
     years: years.status === "fulfilled" ? years.value : [],
@@ -343,3 +355,13 @@ void Promise.allSettled([api.years(), api.pollutants()]).then(([years, pollutant
   drawControls(lastState, language());
   element("caption").textContent = mapCaption(lastState.selection, pollutantNames());
 });
+
+// The day of the last update of each edition comes on its own: the selectors do not wait for it.
+// Until it comes (or if it cannot be asked) the credit of the map is said without it.
+api
+  .editions()
+  .then((list) => {
+    editions = new Map(list.map((edition) => [edition.year, edition.updated_on]));
+    if (selection) writePageTexts();
+  })
+  .catch(() => undefined);

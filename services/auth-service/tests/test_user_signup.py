@@ -18,7 +18,7 @@ def test_a_sign_up_logs_in_and_goes_back_to_the_map_and_is_never_an_admin(
 
     assert answer.status_code == 303
     assert answer.headers["location"] == "/"
-    assert "aireuskadi_session=" in answer.headers["set-cookie"]
+    assert "__Host-aireuskadi_session=" in answer.headers["set-cookie"]
     assert fake_accounts.find_by_name("user1").is_admin is False
 
 
@@ -34,8 +34,10 @@ def test_every_refused_sign_up_is_the_same_answer(admin_client, fake_accounts):
 
     refused = [
         sign_up(admin_client, "user1", PASSWORD),  # taken
-        sign_up(admin_client, "grafanaadmin", PASSWORD),  # the admin of Grafana
+        # the admin of Grafana, written with capitals and spaces
+        sign_up(admin_client, " GrafanaAdmin ", PASSWORD),
         sign_up(admin_client, "user2", "abcd"),  # a short password
+        sign_up(admin_client, "user2", "abcdefgh1"),  # no special character
         sign_up(admin_client, "user3", PASSWORD, again="another-password-1"),  # typed twice wrong
         sign_up(admin_client, "a b", PASSWORD),  # a bad name
     ]

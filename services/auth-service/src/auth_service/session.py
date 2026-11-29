@@ -16,15 +16,15 @@ from fastapi.responses import RedirectResponse
 
 from auth_service.admin_pages import HEADERS
 
-COOKIE = "aireuskadi_session"
+# __Host-: the browser keeps it only with this name, for path / and over https, so that no other
+# name under the domain can set or replace it. Security fix by Claude (audit 2026-11-26).
+COOKIE = "__Host-aireuskadi_session"
 HOURS = 8
-# After 5 failed logins of the same person with the same name in 15 minutes, they are refused until
-# the failures are older. Every name counts, real or not: a 429 that only real names got would say
-# which accounts exist. Per person too: otherwise anyone could keep an admin out.
+# After 5 failed logins of the same person with the same name in a window of 15 minutes, they are
+# refused until the next window. Every name counts, real or not: a 429 that only real names got
+# would say which accounts exist. Per person too: otherwise anyone could keep an admin out.
 MAX_FAILURES = 5
 WINDOW_SECONDS = 15 * 60
-# The names whose failures are remembered, at most: the oldest are forgotten first.
-MAX_NAMES = 10_000
 
 
 def create_access_token(user_id: int, secret: str) -> str:
@@ -81,16 +81,25 @@ def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303, headers=HEADERS)
 
 
-def recent_failures(failures: dict, who: tuple[str, str]) -> list[float]:
-    """The moments of the failed logins of `who` (person, name) within the window."""
-    now = time.monotonic()
-    return [moment for moment in failures.get(who, []) if now - moment < WINDOW_SECONDS]
+class Failures:
+    """The failed logins of each `who` (person, name) in the window of 15 minutes that is going on,
+    kept in memory. A new window starts every count again, so the memory holds the failures of one
+    window only (as many as the limit of requests of the gateway lets in): the same idea as that
+    limit."""
 
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.window = None
+        self.counts: dict[tuple[str, str], int] = {}
 
-def remember_failure(failures: dict, who: tuple[str, str], recent: list[float]) -> None:
-    """Adds a failure of `who` (person, name). The dict keeps the order in which names were last added, so
-    when it is full the first one is the oldest and is forgotten."""
-    failures.pop(who, None)
-    failures[who] = recent + [time.monotonic()]
-    while len(failures) > MAX_NAMES:
-        del failures[next(iter(failures))]
+    def of(self, who: tuple[str, str]) -> int:
+        window = int(self.clock() // WINDOW_SECONDS)
+        if window != self.window:
+            self.window, self.counts = window, {}
+        return self.counts.get(who, 0)
+
+    def add(self, who: tuple[str, str]) -> None:
+        self.counts[who] = self.of(who) + 1
+
+    def forget(self, who: tuple[str, str]) -> None:
+        self.counts.pop(who, None)

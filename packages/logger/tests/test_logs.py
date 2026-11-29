@@ -64,6 +64,24 @@ def test_the_password_of_a_url_is_hidden(lines):
     assert "postgresql://app:***@db:5432/x" in message
 
 
+def test_the_control_characters_are_left_out_but_a_traceback_keeps_its_lines(lines):
+    # What a source or a client sent can be in a log, and the logs are shown in Grafana: a colour
+    # code (ESC), a line break or a character that turns the text round (U+202E) could change it.
+    try:
+        raise ValueError("bad \x1b[31mrow\u202e\n")
+    except ValueError:
+        logging.getLogger("test_logs").exception(
+            "load\nfailed", extra={"station": "AB\u202eC\u00a0D"}
+        )
+
+    (line,) = lines()
+    # A line break or a space of another kind is a plain space: the words stay apart.
+    assert (line["message"], line["station"]) == ("load failed", "ABC D")
+    assert "ValueError: bad [31mrow" in line["exception"]
+    assert "\u202e" not in line["exception"] and "\x1b" not in line["exception"]
+    assert "\n" in line["exception"]  # a traceback is read line by line
+
+
 def test_a_very_long_text_is_cut(lines):
     logging.getLogger("test_logs").info("a" * 60_000)
 

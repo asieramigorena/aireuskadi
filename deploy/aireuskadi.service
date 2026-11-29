@@ -5,9 +5,10 @@
 #   sudo chmod 600 /etc/aireuskadi/vault.env
 #   sudo cp deploy/aireuskadi.service /etc/systemd/system/ && sudo systemctl daemon-reload
 #   sudo systemctl enable --now aireuskadi
-# The script is installed in a folder of root, and not run from the repository: this unit runs as root,
-# and a script that the user `ubuntu` can write would be root for any process of that user. Install it
-# again after `git pull` if it changed.
+# The script is installed in a folder of root, and not run from the repository: a process of the user
+# `ubuntu` cannot change it between two deployments. update.sh installs a new version by itself, from
+# the folder of the repository after the reset to pro, once it has read the Vault: that folder is
+# trusted as much as pro, as it is for the compose that this unit runs from it.
 #
 # To change a password: change the secret in OCI and `sudo systemctl restart aireuskadi`. That is all
 # for the password of the read-only role (db-init sets it on each start). The password of the OWNER of
@@ -31,7 +32,7 @@ PrivateTmp=yes
 WorkingDirectory=/home/ubuntu/aireuskadi
 EnvironmentFile=/etc/aireuskadi/vault.env
 ExecStart=/usr/local/sbin/aireuskadi-fetch-secrets
-# .env has what is not secret (names, the images, the tunnel); the secrets come from /run.
+# .env has what is not secret (names, the images); the secrets come from /run.
 ExecStart=/usr/bin/docker compose --env-file .env --env-file /run/aireuskadi/secrets.env -f docker-compose.prod.yml up -d
 TimeoutStartSec=600
 

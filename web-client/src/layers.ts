@@ -35,23 +35,16 @@ const TALLEST_COLUMN = 8;
 
 /** How tall the column of a station is, in metres, for the radius of the columns. */
 export function columnHeight(ratio: number | null, radius: number): number {
-  if (ratio === null || !Number.isFinite(ratio)) return radius * SHORTEST_COLUMN;
+  if (ratio === null) return radius * SHORTEST_COLUMN;
   const share = Math.min(Math.max(ratio, 0), RATIO_MAX) / RATIO_MAX;
   return radius * (SHORTEST_COLUMN + (TALLEST_COLUMN - SHORTEST_COLUMN) * share);
-}
-
-/** A station that can be drawn: it has a position, two numbers. What the service sends is not
- * trusted so far that a position that is not one takes the whole map down. */
-function hasPosition(station: StationFeature): boolean {
-  const coordinates = station.geometry?.coordinates;
-  return Array.isArray(coordinates) && coordinates.length >= 2 && coordinates.slice(0, 2).every(Number.isFinite);
 }
 
 /** The flat polygons of the units, which can be clicked to open the panel of the unit. */
 function unitsLayer(
   id: string,
   units: UnitCollection,
-  getFillColor: Color | ((feature: UnitFeature) => Color),
+  getFillColor: (feature: UnitFeature) => Color,
   onUnit: (code: string) => void,
   updateTriggers: Record<string, unknown[]> = {},
 ) {
@@ -60,7 +53,7 @@ function unitsLayer(
     data: units as never,
     filled: true,
     stroked: true,
-    getFillColor: typeof getFillColor === "function" ? (feature) => getFillColor(feature as unknown as UnitFeature) : getFillColor,
+    getFillColor: (feature) => getFillColor(feature as unknown as UnitFeature),
     getLineColor: [255, 255, 255, 70],
     lineWidthMinPixels: 0.5,
     // Clicking is for the units. What is drawn above them (the hexagons) cannot be clicked, so that a
@@ -130,14 +123,14 @@ export function buildAirLayers(
       const ratio = means.get(feature.properties.code);
       return ratio === undefined ? NEUTRAL_UNIT : [...ratioColor(ratio).slice(0, 3), FLAT_ALPHA] as Color;
     };
-    layers.push(unitsLayer("units-ground", units, ground, (code) => onUnit(code), { getFillColor: [stations] }));
+    layers.push(unitsLayer("units-ground", units, ground, onUnit, { getFillColor: [stations] }));
   }
   if (stations) {
     layers.push(
       new ColumnLayer<StationFeature>({
         id: "stations",
         // A station without a position has data but no place on the map.
-        data: stations.features.filter(hasPosition),
+        data: stations.features.filter((station) => station.geometry !== null),
         getPosition: (station) => station.geometry!.coordinates as [number, number],
         getFillColor: (station) => ratioColor(station.properties.who_ratio),
         getElevation: (station) => columnHeight(station.properties.who_ratio, radius),

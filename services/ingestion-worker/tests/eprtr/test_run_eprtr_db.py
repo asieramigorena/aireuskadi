@@ -8,17 +8,11 @@ import hashlib
 from datetime import date
 
 import pytest
-from aireuskadi_db import IngestionRun
-from fakes import FILE, HEADER, csv_row
+from aireuskadi_db import IngestionRun, SourceUpdate
+from fakes import CATALOG_PAGE, FILE, HEADER, csv_row
 from ingestion_worker.eprtr.run import run_eprtr
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-
-CATALOG_URL = (
-    "https://opendata.euskadi.eus/catalogo/-/"
-    "registro-de-emisiones-y-transferencias-de-contaminantes-del-2023-prtr/"
-)
-CATALOG_PAGE = b"<li>Fecha de actualizaci&#243;n <b>28/09/2026</b></li>"
 
 
 def test_a_successful_run_loads_the_file_records_its_counts_and_refreshes_the_view(
@@ -28,7 +22,7 @@ def test_a_successful_run_loads_the_file_records_its_counts_and_refreshes_the_vi
 
     def fetch(url):
         urls.append(url)
-        return CATALOG_PAGE if url == CATALOG_URL else FILE
+        return CATALOG_PAGE.encode() if "/catalogo/" in url else FILE
 
     run_eprtr(engine, 2023, fetch=fetch)
 
@@ -36,12 +30,15 @@ def test_a_successful_run_loads_the_file_records_its_counts_and_refreshes_the_vi
         "https://opendata.euskadi.eus/contenidos/ds_registros/e_prtr_euskadi_2023/opendata/"
         "aire_eprtr.csv"
     )
-    assert urls == [expected, CATALOG_URL]
+    catalog = (
+        "https://opendata.euskadi.eus/catalogo/-/"
+        "registro-de-emisiones-y-transferencias-de-contaminantes-del-2023-prtr/"
+    )
+    assert urls == [expected, catalog]
     with Session(engine) as session:
         run = session.scalars(select(IngestionRun).order_by(IngestionRun.id.desc())).first()
         assert (run.source, run.status, run.error) == ("eprtr_air", "succeeded", None)
         assert run.source_url == expected
-        assert run.source_updated_at == date(2026, 9, 28)
         assert run.file_hash == hashlib.sha256(FILE).hexdigest()
         assert (run.rows_read, run.rows_loaded, run.rows_rejected) == (4, 1, 3)
         assert run.finished_at is not None
@@ -52,6 +49,27 @@ def test_a_successful_run_loads_the_file_records_its_counts_and_refreshes_the_vi
             )
         )
         assert float(declared_t) == 5.0  # 5000 kg
+        # The date that the legal notice of Open Data Euskadi asks to mention.
+        assert session.get(SourceUpdate, ("eprtr_air", 2023)).updated_on == date(2026, 9, 28)
+
+
+def test_a_catalog_page_that_fails_does_not_stop_the_load_and_the_kept_date_stays(
+    engine, boundaries
+):
+    with Session(engine) as session:
+        session.add(SourceUpdate(source="eprtr_air", edition=2023, updated_on=date(2025, 1, 1)))
+        session.commit()
+
+    def fetch(url):
+        if "/catalogo/" in url:
+            raise RuntimeError("the catalog is down")
+        return FILE
+
+    run_eprtr(engine, 2023, fetch=fetch)
+
+    assert last_run(engine).status == "succeeded"
+    with Session(engine) as session:
+        assert session.get(SourceUpdate, ("eprtr_air", 2023)).updated_on == date(2025, 1, 1)
 
 
 def last_run(engine):
@@ -96,21 +114,3 @@ def test_if_the_database_refuses_a_row_halfway_nothing_of_the_file_stays(engine,
         assert (
             conn.scalar(text("SELECT count(*) FROM core.facility WHERE nima LIKE 'T0000000%'")) == 0
         )
-
-
-def test_if_the_catalog_page_cannot_be_read_the_run_still_succeeds_without_the_date(
-    engine, boundaries, caplog
-):
-    def fetch(url):
-        if url == CATALOG_URL:
-            raise RuntimeError("the catalog is down")
-        return FILE
-
-    with caplog.at_level("WARNING", logger="ingestion_worker.eprtr.run"):
-        run_eprtr(engine, 2023, fetch=fetch)
-
-    run = last_run(engine)
-    assert (run.status, run.source_updated_at) == ("succeeded", None)
-    (record,) = [r for r in caplog.records if r.getMessage() == "source update date not available"]
-    assert record.levelname == "WARNING"
-    assert "the catalog is down" in record.reason

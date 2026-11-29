@@ -21,7 +21,6 @@ const TILE = 512;
  * (two steps per zoom level): the points are grouped again only when the step changes, not at
  * every turn of the wheel. */
 export function hexRadiusForZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return HEXAGON_MAX_RADIUS;
   const metresPerPixel = (EARTH_METRES * Math.cos((LATITUDE * Math.PI) / 180)) / (TILE * 2 ** zoom);
   const wanted = metresPerPixel * RADIUS_PIXELS;
   const steps = Math.max(0, Math.round(2 * Math.log2(HEXAGON_MAX_RADIUS / wanted)));

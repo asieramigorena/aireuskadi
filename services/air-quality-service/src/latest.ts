@@ -5,18 +5,10 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "./db.ts";
 import { INVALID_REQUEST } from "./problems.ts";
 import { ATTRIBUTION, pointGeometry } from "./stations.ts";
-import { KNOWN_UNIT, MIN_HOURS_FOR_A_MEAN, TO_UGM3 } from "./units.ts";
+import { KNOWN_UNIT, MIN_HOURS_FOR_A_MEAN, TO_UGM3, nullable, pollutantQuery } from "./units.ts";
 
-// The WHO 2021 guidelines have no value for one hour. An hourly value is not compared with a
-// guideline of another period (a bad hour is not an exceeded day), so each pollutant is compared
-// with the guideline it has, using the mean of the same length:
-//   - 24 hours (PM2.5, PM10, NO2, SO2, CO): the mean of the hourly values of the TRAILING 24 hours
-//     up to the latest one, if there are at least 18 (75 %, the coverage that the WHO asks for);
-//   - 8 hours (O3): the latest running mean of 8 hours that the network publishes.
-// It is an indicator, not a verdict: the WHO defines the 24-hour guideline on a calendar day (and
-// allows a few days a year over it) and the 8-hour one on the highest 8-hour mean of the day, so a
-// ratio over 1 here does not say that the guideline was exceeded. The 24-hour guideline is the one
-// used when a pollutant has both; the most recent edition wins.
+// The WHO has no guideline for one hour: the comparison uses the trailing 24-hour mean (at least
+// 18 values) or, for O3, the latest 8-hour mean. It is an indicator, not a verdict.
 
 // $1 is the list of pollutants and $2 the municipality ("null": every station). A station with no
 // value of a pollutant has no row for it.
@@ -111,9 +103,6 @@ export function reading(row: Row) {
   };
 }
 
-export const nullable = (type: "string" | "number" | "integer", description?: string) =>
-  ({ type, nullable: true, ...(description ? { description } : {}) }) as const;
-
 // How a reading is described in the OpenAPI document (also used by the stations of a unit).
 export const readingProperties = {
   ts: { type: "string", description: "Time of the latest hourly value, ISO 8601 in UTC." },
@@ -167,7 +156,7 @@ export async function latestRoutes(app: FastifyInstance, { db }: { db: Db }) {
           type: "object",
           required: ["pollutant"],
           properties: {
-            pollutant: { type: "string", pattern: "^[A-Z0-9_]+$", maxLength: 20, description: "Code of the pollutant: NO2, PM10, O3..." },
+            pollutant: pollutantQuery,
           },
         },
         response: { 200: collection, ...INVALID_REQUEST },

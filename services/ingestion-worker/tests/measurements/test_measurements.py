@@ -45,7 +45,7 @@ def test_an_hour_without_air_quality_station_is_a_placeholder_and_is_skipped():
     result = parse_measurements(text)
 
     assert [(r.ts.hour, r.value) for r in result.accepted] == [(12, 18.0)]
-    assert result.skipped == 1
+    assert result.rejected == 0
 
 
 def test_meteorological_parameters_are_not_pollutants_and_are_skipped():
@@ -63,8 +63,7 @@ def test_meteorological_parameters_are_not_pollutants_and_are_skipped():
     result = parse_measurements(text)
 
     assert [r.pollutant_code for r in result.accepted] == ["NO2"]
-    assert result.rejected == []
-    assert result.skipped == 2
+    assert result.rejected == 0
 
 
 def test_a_value_qualified_as_no_data_is_skipped_but_a_real_zero_is_kept():
@@ -84,7 +83,7 @@ def test_a_value_qualified_as_no_data_is_skipped_but_a_real_zero_is_kept():
     result = parse_measurements(text)
 
     assert [(r.pollutant_code, r.value) for r in result.accepted] == [("SO2", 0.0)]
-    assert result.skipped == 1
+    assert result.rejected == 0
 
 
 def test_api_names_are_translated_and_the_hourly_and_8_hour_series_are_kept_apart():
@@ -118,13 +117,9 @@ def test_a_pollutant_name_that_is_not_known_is_rejected_and_logged_and_the_other
         ("2026-11-01T08:00:00Z", [station("211", value("Mercurio", 0.1), value("NO2", 18.0))])
     )
 
-    with caplog.at_level("WARNING", logger="ingestion_worker.measurements.parse"):
-        result = parse_measurements(text)
+    result = parse_measurements(text)
 
-    assert [r.pollutant_code for r in result.accepted] == ["NO2"]
-    (rejected,) = result.rejected
-    assert (rejected.station_code, rejected.name) == ("211", "Mercurio")
-    assert "not known" in rejected.reason
+    assert ([r.pollutant_code for r in result.accepted], result.rejected) == (["NO2"], 1)
     (record,) = caplog.records
     assert (record.getMessage(), record.source, record.station) == (
         "row rejected",
@@ -132,6 +127,7 @@ def test_a_pollutant_name_that_is_not_known_is_rejected_and_logged_and_the_other
         "211",
     )
     assert record.pollutant_name == "Mercurio"
+    assert "not known" in record.reason
 
 
 def test_a_value_that_is_not_a_number_or_has_no_unit_is_rejected_and_logged_and_the_others_stay(
@@ -152,16 +148,14 @@ def test_a_value_that_is_not_a_number_or_has_no_unit_is_rejected_and_logged_and_
         )
     )
 
-    with caplog.at_level("WARNING", logger="ingestion_worker.measurements.parse"):
-        result = parse_measurements(text)
+    result = parse_measurements(text)
 
-    assert [r.pollutant_code for r in result.accepted] == ["SO2"]
-    assert [(r.name, r.reason) for r in result.rejected] == [
+    assert ([r.pollutant_code for r in result.accepted], result.rejected) == (["SO2"], 3)
+    assert [(r.pollutant_name, r.reason) for r in caplog.records] == [
         ("NO2", "value is not a number"),
         ("O3", "unit is missing"),
         ("PM10", "value is not a number"),
     ]
-    assert len(caplog.records) == 3
 
 
 def test_an_answer_that_is_not_a_list_of_hours_stops_the_run_with_a_clear_error():
@@ -194,7 +188,7 @@ def test_rows_read_counts_the_values_that_are_tried_not_the_ones_that_are_not_da
 
     result = parse_measurements(text)
 
-    assert (len(result.accepted), len(result.rejected), result.skipped) == (1, 1, 3)
+    assert (len(result.accepted), result.rejected) == (1, 1)
     assert result.rows_read == 2
 
 

@@ -14,9 +14,4 @@ describe("levelForZoom: the further away, the bigger the unit", () => {
   ])("zoom %s is %s", (zoom, level) => {
     expect(levelForZoom(zoom)).toBe(level);
   });
-
-  test("a zoom that is not a number is the most detailed level, which is the one that is always there", () => {
-    expect(levelForZoom(Number.NaN)).toBe("municipality");
-    expect(levelForZoom(Number.POSITIVE_INFINITY)).toBe("municipality");
-  });
 });

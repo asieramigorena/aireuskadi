@@ -17,7 +17,7 @@ const STOPS: Color[] = [
 /** The colour of `value`, on a logarithmic scale from 0 to `max`: a few units with a huge density
  * would otherwise make all the others look the same. */
 export function colorFor(value: number | null, max: number): Color {
-  if (value === null || !Number.isFinite(value)) return [...NO_DATA];
+  if (value === null) return [...NO_DATA];
   // The logarithm of a negative number is not a number: below zero is zero.
   const position = max > 0 ? Math.min(Math.log1p(Math.max(value, 0)) / Math.log1p(max), 1) : 0;
   const scaled = position * (STOPS.length - 1);
@@ -60,7 +60,7 @@ const RATIO_STOPS: { at: number; color: Color }[] = [
 
 /** The colour of a ratio with the WHO guideline. No ratio (null) is the grey of no data. */
 export function ratioColor(ratio: number | null): Color {
-  if (ratio === null || !Number.isFinite(ratio)) return [...NO_DATA];
+  if (ratio === null) return [...NO_DATA];
   const value = Math.min(Math.max(ratio, 0), RATIO_MAX);
   const upper = RATIO_STOPS.findIndex((stop) => stop.at >= value);
   if (upper === 0) return [...RATIO_STOPS[0].color];

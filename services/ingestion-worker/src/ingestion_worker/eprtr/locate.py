@@ -1,13 +1,11 @@
 """Places each emission in the municipality whose boundary contains its point."""
 
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import geopandas as gpd
 
-from ingestion_worker.eprtr.parse import Emission, RejectedRow
-
-log = logging.getLogger(__name__)
+from ingestion_worker.common.runs import log_rejected
+from ingestion_worker.eprtr.parse import Emission
 
 
 @dataclass(frozen=True)
@@ -18,14 +16,11 @@ class LocatedEmission:
     latitude: float
 
 
-@dataclass
-class LocateResult:
-    located: list[LocatedEmission] = field(default_factory=list)
-    rejected: list[RejectedRow] = field(default_factory=list)
-
-
-def locate(emissions: list[Emission], municipalities: gpd.GeoDataFrame) -> LocateResult:
-    """Municipalities need the columns `ine_code` and `geometry`, both in EPSG:25830."""
+def locate(
+    emissions: list[Emission], municipalities: gpd.GeoDataFrame
+) -> tuple[list[LocatedEmission], int]:
+    """The located emissions and how many were rejected. Municipalities need the columns
+    `ine_code` and `geometry`, both in EPSG:25830."""
     if municipalities.empty:
         # Otherwise every row would be rejected as "outside" and the run would look successful.
         raise ValueError("there are no municipalities: load the boundaries first")
@@ -39,25 +34,22 @@ def locate(emissions: list[Emission], municipalities: gpd.GeoDataFrame) -> Locat
     joined = points.sjoin(municipalities[["ine_code", "geometry"]], predicate="intersects")
     joined = joined.sort_values(["position", "ine_code"]).drop_duplicates("position")
     degrees = joined.geometry.to_crs("EPSG:4326")
-    result = LocateResult()
+    located = []
     found = set()
     for position, ine_code, point in zip(
         joined["position"], joined["ine_code"], degrees, strict=True
     ):
-        result.located.append(LocatedEmission(emissions[position], ine_code, point.x, point.y))
+        located.append(LocatedEmission(emissions[position], ine_code, point.x, point.y))
         found.add(position)
+    rejected = 0
     for position, emission in enumerate(emissions):
         if position in found:
             continue
-        reason = "point is outside every municipality"
-        result.rejected.append(RejectedRow(emission.row_number, emission.nima, reason))
-        log.warning(
-            "row rejected",
-            extra={
-                "source": "eprtr_air",
-                "row_number": emission.row_number,
-                "nima": emission.nima,
-                "reason": reason,
-            },
+        rejected += 1
+        log_rejected(
+            "eprtr_air",
+            "point is outside every municipality",
+            row_number=emission.row_number,
+            nima=emission.nima,
         )
-    return result
+    return located, rejected

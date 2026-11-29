@@ -253,15 +253,25 @@ class IngestionRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_url: Mapped[str | None] = mapped_column(Text)
     file_hash: Mapped[str | None] = mapped_column(String(64), comment="SHA-256 of the file")
-    source_updated_at: Mapped[date | None] = mapped_column(
-        Date, comment="last update of the data, as the source's catalog says; null if unknown"
-    )
     rows_read: Mapped[int] = mapped_column(Integer, default=0, comment="rows in the file")
     rows_loaded: Mapped[int] = mapped_column(Integer, default=0, comment="rows written to core")
     rows_rejected: Mapped[int] = mapped_column(
         Integer, default=0, comment="rows left out; each one is logged with its reason"
     )
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SourceUpdate(Base):
+    """The date of the last update of an edition of a source, as its catalog page says. The legal
+    notice of Open Data Euskadi asks to mention it with the data."""
+
+    __tablename__ = "source_update"
+
+    source: Mapped[str] = mapped_column(
+        String(50), primary_key=True, comment="eprtr_air, inventory"
+    )
+    edition: Mapped[int] = mapped_column(SmallInteger, primary_key=True, comment="the year")
+    updated_on: Mapped[date] = mapped_column(Date)
 
 
 class AppUser(Base):

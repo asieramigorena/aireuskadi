@@ -1,0 +1,33 @@
+# Dependabot: once a week, a pull request into dev with the new versions (and digests) of what is
+# pinned: the base images of the Dockerfiles, the images of the compose files and the actions of the
+# workflows. Pinning keeps a tag that is published again from reaching the VM unreviewed; these pull
+# requests bring the security patches in anyway. Each kind comes in one pull request, not one per
+# image: merge it into dev and promote as usual.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/database", "/services/*"]
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      compose-images:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

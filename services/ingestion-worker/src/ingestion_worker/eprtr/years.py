@@ -3,11 +3,12 @@ until the register publishes it."""
 
 from collections.abc import Callable
 
-from aireuskadi_db import FacilityEmission
+from aireuskadi_db import FacilityEmission, SourceUpdate
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-LOOKBACK = 4  # with nothing loaded, how many years back to look for the latest edition
+from ingestion_worker.common.editions import newest_edition
+from ingestion_worker.eprtr.run import SOURCE
 
 
 def years_to_load(
@@ -20,10 +21,10 @@ def years_to_load(
     published. It never asks for a year after `this_year`.
     """
     if latest_loaded is None:
-        for year in range(this_year, this_year - LOOKBACK - 1, -1):
-            if exists(year):
-                return [year]
-        return []
+        newest = newest_edition(exists, this_year)
+        if newest is None:
+            return []
+        return [newest]
     years = [latest_loaded]
     year = latest_loaded + 1
     while year <= this_year and exists(year):
@@ -35,3 +36,16 @@ def years_to_load(
 def latest_loaded_year(session: Session) -> int | None:
     """The highest year that has emissions in core, or None if there are none."""
     return session.scalar(select(func.max(FacilityEmission.year)))
+
+
+def years_without_date(session: Session) -> list[int]:
+    """The years that have emissions in core but no date of their last update yet: the legal
+    notice of Open Data Euskadi asks to mention it (read_update reads it)."""
+    dated = select(SourceUpdate.edition).where(SourceUpdate.source == SOURCE)
+    query = (
+        select(FacilityEmission.year)
+        .distinct()
+        .where(FacilityEmission.year.not_in(dated))
+        .order_by(FacilityEmission.year)
+    )
+    return list(session.scalars(query))

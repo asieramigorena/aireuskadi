@@ -2,13 +2,12 @@
 
 import csv
 import json
-import logging
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib import resources
 
-log = logging.getLogger(__name__)
+from ingestion_worker.common.runs import log_rejected
 
 
 @dataclass(frozen=True)
@@ -27,19 +26,10 @@ NOT_POLLUTANTS = frozenset({"D.vien", "H", "P", "R", "R.UVA", "Tº", "V.vien", "
 NO_DATA = "Sin datos"
 
 
-@dataclass(frozen=True)
-class RejectedValue:
-    station_code: str
-    ts: datetime
-    name: str  # as the API calls it
-    reason: str
-
-
 @dataclass
 class MeasurementsResult:
     accepted: list[MeasurementRecord] = field(default_factory=list)
-    rejected: list[RejectedValue] = field(default_factory=list)
-    skipped: int = 0  # values that are not data: placeholders, weather and "no data"
+    rejected: int = 0
     hours: int = 0  # hours in the answer, measured or not
     # Station code -> True if everything it sent is the weather (it measures no pollutant).
     meteo_only: dict[str, bool] = field(default_factory=dict)
@@ -47,7 +37,7 @@ class MeasurementsResult:
     @property
     def rows_read(self) -> int:
         """The values that were tried: the ones that are not data do not count."""
-        return len(self.accepted) + len(self.rejected)
+        return len(self.accepted) + self.rejected
 
 
 def _names() -> dict[str, tuple[str, str]]:
@@ -63,18 +53,24 @@ def _names() -> dict[str, tuple[str, str]]:
     }
 
 
-def _reject(result: MeasurementsResult, station: str, ts: datetime, name: str, reason: str) -> None:
-    result.rejected.append(RejectedValue(station, ts, name, reason))
-    log.warning(
-        "row rejected",
-        extra={
-            "source": "measurements",
-            "station": station,
-            "ts": ts.isoformat(),
-            "pollutant_name": name,  # `name` is a reserved attribute of a log record
-            "reason": reason,
-        },
-    )
+def _value(measurement: dict) -> float | None:
+    """The value as a number, or None if it is not one (float() also takes "NaN" and "inf")."""
+    try:
+        value = float(measurement.get("value"))
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _problem(measurement: dict, names: dict) -> str | None:
+    """Why the value cannot be loaded, or None if it can."""
+    if measurement.get("name") not in names:
+        return f"pollutant name {measurement.get('name')!r} is not known"
+    if _value(measurement) is None:
+        return "value is not a number"
+    if not measurement.get("unit"):
+        return "unit is missing"
+    return None
 
 
 def parse_measurements(text: str) -> MeasurementsResult:
@@ -91,42 +87,31 @@ def parse_measurements(text: str) -> MeasurementsResult:
     for hour in document:
         ts = datetime.fromisoformat(hour["date"]).astimezone(UTC)
         for station in hour["station"]:
-            # The hours that have not been measured yet come as zeros, without this qualification.
-            placeholder = "airQualityStation" not in station
+            code = station["id"]
             # Every hour counts, placeholders too: a pollutant in any of them is enough.
             sent = {measurement.get("name") for measurement in station["measurements"]}
             if sent:
-                weather = sent <= NOT_POLLUTANTS
-                result.meteo_only[station["id"]] = (
-                    result.meteo_only.get(station["id"], True) and weather
+                result.meteo_only[code] = (
+                    result.meteo_only.get(code, True) and sent <= NOT_POLLUTANTS
                 )
+            # The hours that have not been measured yet come as zeros, without this qualification.
+            if "airQualityStation" not in station:
+                continue
             for measurement in station["measurements"]:
-                if (
-                    placeholder
-                    or measurement.get("name") in NOT_POLLUTANTS
-                    or measurement.get("airquality") == NO_DATA
-                ):
-                    result.skipped += 1
-                    continue
                 name = measurement.get("name")
-                if name not in names:
-                    reason = f"pollutant name {name!r} is not known"
-                    _reject(result, station["id"], ts, name, reason)
-                    continue
-                try:
-                    value = float(measurement.get("value"))
-                except (TypeError, ValueError):
-                    value = math.nan
-                if not math.isfinite(value):  # float() also takes "NaN" and "inf"
-                    _reject(result, station["id"], ts, name, "value is not a number")
-                    continue
-                if not measurement.get("unit"):
-                    _reject(result, station["id"], ts, name, "unit is missing")
+                if name in NOT_POLLUTANTS or measurement.get("airquality") == NO_DATA:
+                    continue  # not data: it is neither loaded nor rejected
+                reason = _problem(measurement, names)
+                if reason:
+                    result.rejected += 1
+                    # `name` is a reserved attribute of a log record: pollutant_name.
+                    log_rejected(
+                        "measurements", reason, station=code, ts=ts.isoformat(), pollutant_name=name
+                    )
                     continue
                 pollutant, averaging = names[name]
+                value = _value(measurement)
                 result.accepted.append(
-                    MeasurementRecord(
-                        station["id"], pollutant, averaging, ts, value, measurement["unit"]
-                    )
+                    MeasurementRecord(code, pollutant, averaging, ts, value, measurement["unit"])
                 )
     return result

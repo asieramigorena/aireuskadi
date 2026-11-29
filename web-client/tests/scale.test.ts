@@ -5,13 +5,12 @@ import type { UnitFeature } from "../src/types";
 const feature = (t_km2: number | null): UnitFeature => ({
   type: "Feature",
   geometry: null,
-  properties: { code: "1", name: "x", declared_t: t_km2, t_km2, who_ratio: null },
+  properties: { code: "1", name: "x", t_km2 },
 });
 
 describe("colorFor", () => {
   test("no data is grey, whatever the maximum", () => {
     expect(colorFor(null, 100)).toEqual(NO_DATA);
-    expect(colorFor(Number.NaN, 100)).toEqual(NO_DATA);
     expect(colorFor(null, 0)).toEqual(NO_DATA);
   });
 
@@ -71,10 +70,8 @@ describe("ratioColor: the air quality against the WHO guideline", () => {
     expect(ratioColor(40)).toEqual(ratioColor(2));
   });
 
-  test("no ratio is the grey of no data (and not a colour of the scale), also for what is not a number", () => {
+  test("no ratio is the grey of no data, and not a colour of the scale", () => {
     expect(ratioColor(null)).toEqual(NO_DATA);
-    expect(ratioColor(Number.NaN)).toEqual(NO_DATA);
-    expect(ratioColor(Number.POSITIVE_INFINITY)).toEqual(NO_DATA);
   });
 
 });

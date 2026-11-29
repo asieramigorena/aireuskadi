@@ -3,7 +3,6 @@
 Skipped unless DATABASE_URL points to a database, e.g. the one of the local compose.
 """
 
-import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -19,23 +18,11 @@ from aireuskadi_db import (
     Station,
     Territory,
     WhoGuideline,
-    migrate,
     seed_who_guidelines,
 )
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-
-URL = os.environ.get("DATABASE_URL")
-
-pytestmark = pytest.mark.skipif(not URL, reason="DATABASE_URL is not set")
-
-
-@pytest.fixture
-def engine():
-    engine = create_engine(URL)
-    migrate(engine)
-    return engine
 
 
 @pytest.fixture

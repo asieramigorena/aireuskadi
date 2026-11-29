@@ -15,11 +15,8 @@ from emissions_service.validation import PollutantParam, YearParam, refuse_year_
 
 router = APIRouter()
 
-# The licence of GeoEuskadi (CC BY 4.0) asks to credit the source of the boundaries and to say that
-# they were changed ("simplified"). The service puts the text in the response, and the map only
-# shows it, so that: (1) whoever draws these boundaries, the web client or any other client of the
-# API, receives the credit together with the data and cannot use them without it; and (2) the
-# wording lives in one place: if the licence asks for something else, only the service changes.
+# The licence of GeoEuskadi (CC BY 4.0) asks to credit the source and to say that the boundaries
+# were changed: the text goes with the data, so every client of the API gets it.
 ATTRIBUTION = "GeoEuskadi / Gobierno Vasco, CC BY 4.0, simplified"
 
 

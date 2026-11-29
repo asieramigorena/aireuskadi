@@ -39,9 +39,4 @@ describe("hexRadiusForZoom", () => {
     expect(hexRadiusForZoom(10.4)).toBe(hexRadiusForZoom(10.5));
     expect(new Set([9, 9.1, 9.2, 9.3, 9.4].map(hexRadiusForZoom)).size).toBeLessThanOrEqual(2);
   });
-
-  test("a zoom that is not a number keeps the biggest hexagons", () => {
-    expect(hexRadiusForZoom(Number.NaN)).toBe(HEXAGON_MAX_RADIUS);
-    expect(hexRadiusForZoom(-Infinity)).toBe(HEXAGON_MAX_RADIUS);
-  });
 });

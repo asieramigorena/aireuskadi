@@ -1,7 +1,7 @@
 """The words of the admin pages in the three languages of the site, and how the language is chosen.
 
-As in the map: English unless the browser asks for Basque or Spanish, and `?lang=eu|es|en` chooses
-it (the map passes its own language in its link to /admin). "Grafana" is a name: not translated.
+As in the map: Basque (the site is .eus) unless `?lang=eu|es|en` chooses another; the map passes its
+own language in its links to /user. "Grafana" is a name: not translated.
 The Basque texts are PENDING REVIEW by a Basque speaker, like the ones of the map.
 Translation by Claude
 """
@@ -20,8 +20,8 @@ TEXTS = {
         "no_account": "No account? Sign up",
         "have_account": "Already have an account? Log in",
         "password_again": "Password again",
-        "signup_rules": "3 to 40 lower case letters, digits, '_', '.' or '-'; a password of at least 5 characters.",
-        "signup_refused": "This account could not be created: try another name or a longer password.",
+        "signup_rules": "3 to 40 lower case letters, digits, '_', '.' or '-'; a password of at least 6 characters, one of them special (- _ ! ? @...).",
+        "signup_refused": "This account could not be created: try another name or another password.",
         "admin": "Administration",
         "accounts": "Accounts",
         "map": "Map",
@@ -49,8 +49,8 @@ TEXTS = {
         "no_account": "¿No tienes cuenta? Crea una",
         "have_account": "¿Ya tienes cuenta? Entra",
         "password_again": "Repite la contraseña",
-        "signup_rules": "De 3 a 40 minúsculas, números, '_', '.' o '-'; una contraseña de al menos 5 caracteres.",
-        "signup_refused": "No se ha podido crear la cuenta: prueba otro nombre o una contraseña más larga.",
+        "signup_rules": "De 3 a 40 minúsculas, números, '_', '.' o '-'; una contraseña de al menos 6 caracteres, uno de ellos especial (- _ ! ? @...).",
+        "signup_refused": "No se ha podido crear la cuenta: prueba otro nombre u otra contraseña.",
         "admin": "Administración",
         "accounts": "Cuentas",
         "map": "Mapa",
@@ -78,8 +78,8 @@ TEXTS = {
         "no_account": "Ez duzu konturik? Sortu bat",
         "have_account": "Baduzu kontua? Sartu",
         "password_again": "Errepikatu pasahitza",
-        "signup_rules": "3 eta 40 artean letra xehe, zenbaki, '_', '.' edo '-'; gutxienez 5 karaktereko pasahitza.",
-        "signup_refused": "Ezin izan da kontua sortu: saiatu beste izen batekin edo pasahitz luzeago batekin.",
+        "signup_rules": "3 eta 40 artean letra xehe, zenbaki, '_', '.' edo '-'; gutxienez 6 karaktere dituen pasahitza, eta horietako bat berezia (- _ ! ? @...).",
+        "signup_refused": "Ezin izan da kontua sortu: saiatu beste izen edo pasahitz batekin.",
         "admin": "Administrazioa",
         "accounts": "Kontuak",
         "map": "Mapa",
@@ -110,16 +110,8 @@ def chosen_language(request: Request) -> str | None:
 
 
 def language(request: Request) -> str:
-    """The chosen language, else the first of the three that the browser asks for, else English."""
-    lang = chosen_language(request)
-    if lang:
-        return lang
-    # "es-ES,es;q=0.9,en;q=0.8": the browser lists them in its order of preference.
-    for part in request.headers.get("accept-language", "").split(","):
-        code = part.split(";")[0].strip().lower().split("-")[0]
-        if code in LANGUAGES:
-            return code
-    return "en"
+    """The chosen language, else Basque."""
+    return chosen_language(request) or "eu"
 
 
 def with_language(url: str, request: Request) -> str:

@@ -54,3 +54,10 @@ def track_run(
             session.commit()
         log.exception("run failed", extra={"source": source, "error": str(error)})
         raise
+
+
+def log_rejected(source: str, reason: str, **fields) -> None:
+    """Logs a row that is left out: its source, the fields that identify it and why. One message
+    for every source: the panel of Grafana counts the rejected rows of each source by it."""
+    # What the source wrote in them is cleaned by the logger (aireuskadi_logger.clean).
+    log.warning("row rejected", extra={"source": source, **fields, "reason": reason})

@@ -20,8 +20,8 @@ OWNER = "Owner-Password_0123456789abcdefghij"
 READER = "Reader-Password_0123456789abcdefghij"
 AUTH = "Auth-Password_0123456789abcdefghij"
 JWT = "Jwt-Secret_0123456789abcdefghijklmnopqrstuvwxyz"
-# The shape of a one-time key of Tailscale: letters, digits and "-".
-TAILSCALE = "tskey-auth-kAbC123CNTRL-0123456789abcdefghijklmnopqrstuvwxyz"
+# The shape of the token of a tunnel of Cloudflare: base64, with "+", "/" and "=".
+CLOUDFLARE = "eyJhIjoiMDEyMzQ1Njc4OWFiY2RlZiIsInQiOiJhYmMrZGVmL2doaSJ9+/0123456789=="
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Answers like `docker run ... oci secrets secret-bundle get-secret-bundle-by-name ...`.
@@ -54,6 +54,7 @@ def machine(tmp_path):
     (secrets / "aireuskadi-reader-password").write_text(READER)
     (secrets / "aireuskadi-auth-password").write_text(AUTH)
     (secrets / "aireuskadi-jwt-secret").write_text(JWT)
+    (secrets / "aireuskadi-cloudflare-token").write_text(CLOUDFLARE)
     docker = tmp_path / "docker"
     docker.write_text(FAKE_DOCKER)
     docker.chmod(0o755)
@@ -89,15 +90,17 @@ def written(machine) -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines)
 
 
-def test_the_two_passwords_are_written_with_the_names_of_the_variables_of_the_compose(machine):
+def test_the_secrets_are_written_with_the_names_of_the_variables_of_the_compose(machine):
     result = run(machine)
 
     assert result.returncode == 0, result.stderr
+    # The token of the tunnel is base64: "+", "/" and "=" are allowed for it only.
     assert written(machine) == {
         "POSTGRES_PASSWORD": OWNER,
         "POSTGRES_READER_PASSWORD": READER,
         "POSTGRES_AUTH_PASSWORD": AUTH,
         "JWT_SECRET": JWT,
+        "CLOUDFLARE_TUNNEL_TOKEN": CLOUDFLARE,
     }
 
 
@@ -136,7 +139,7 @@ def test_nothing_of_the_passwords_is_printed(machine):
     result = run(machine)
 
     for text in (result.stdout, result.stderr):
-        for secret in (OWNER, READER, AUTH, JWT):
+        for secret in (OWNER, READER, AUTH, JWT, CLOUDFLARE):
             assert secret not in text
 
 
@@ -151,7 +154,7 @@ def test_the_vault_is_asked_with_the_identity_of_the_machine_and_by_the_name_of_
         "aireuskadi-reader-password",
         "aireuskadi-auth-password",
         "aireuskadi-jwt-secret",
-        "aireuskadi-tailscale-authkey",
+        "aireuskadi-cloudflare-token",
     ]
     assert len(calls) == len(names)
     for call, name in zip(calls, names, strict=True):
@@ -253,40 +256,11 @@ def test_the_secret_in_base64_is_decoded_as_the_vault_gives_it(machine):
     assert base64.b64encode(value.encode()).decode() not in machine["out"].read_text()
 
 
-def test_the_key_of_the_tunnel_is_written_too_when_there_is_one(machine):
-    (machine["secrets"] / "aireuskadi-tailscale-authkey").write_text(TAILSCALE)
-
-    result = run(machine)
-
-    assert result.returncode == 0, result.stderr
-    assert written(machine) == {
-        "POSTGRES_PASSWORD": OWNER,
-        "POSTGRES_READER_PASSWORD": READER,
-        "POSTGRES_AUTH_PASSWORD": AUTH,
-        "JWT_SECRET": JWT,
-        "TS_AUTHKEY": TAILSCALE,
-    }
-    assert TAILSCALE not in result.stdout + result.stderr
-
-
-def test_without_the_key_of_the_tunnel_the_rest_is_written_and_it_is_said_that_there_was_none(
-    machine,
-):
-    # The tunnel is optional: a machine that does not use it has no such secret in its vault.
-    result = run(machine)
-
-    assert result.returncode == 0, result.stderr
-    assert written(machine) == {
-        "POSTGRES_PASSWORD": OWNER,
-        "POSTGRES_READER_PASSWORD": READER,
-        "POSTGRES_AUTH_PASSWORD": AUTH,
-        "JWT_SECRET": JWT,
-    }
-    assert "aireuskadi-tailscale-authkey" in result.stderr
-
-
-def test_a_password_that_is_missing_is_not_skipped_like_the_key_of_the_tunnel(machine):
-    (machine["secrets"] / "aireuskadi-reader-password").unlink()
+@pytest.mark.parametrize(
+    "name", ["aireuskadi-reader-password", "aireuskadi-jwt-secret", "aireuskadi-cloudflare-token"]
+)
+def test_any_secret_that_is_missing_stops_everything(machine, name):
+    (machine["secrets"] / name).unlink()
 
     result = run(machine)
 
@@ -297,20 +271,11 @@ def test_a_password_that_is_missing_is_not_skipped_like_the_key_of_the_tunnel(ma
 @pytest.mark.parametrize(
     "bad", ["key\nPOSTGRES_PASSWORD=other", "key with space", "key;rm", "ke$y"]
 )
-def test_a_key_of_the_tunnel_that_could_add_lines_or_commands_to_the_file_is_refused(machine, bad):
-    (machine["secrets"] / "aireuskadi-tailscale-authkey").write_text(bad)
+def test_a_token_that_could_add_lines_or_commands_to_the_file_is_refused(machine, bad):
+    (machine["secrets"] / "aireuskadi-cloudflare-token").write_text(bad)
 
     result = run(machine)
 
     assert result.returncode != 0
     assert not machine["out"].exists()
-    assert "other" not in result.stderr
-
-
-def test_the_secret_of_the_jwt_is_required_like_the_passwords(machine):
-    (machine["secrets"] / "aireuskadi-jwt-secret").unlink()
-
-    result = run(machine)
-
-    assert result.returncode != 0
-    assert not machine["out"].exists()
+    assert "other" not in result.stdout + result.stderr

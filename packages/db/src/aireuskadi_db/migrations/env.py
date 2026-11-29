@@ -7,8 +7,16 @@ from alembic import context
 from geoalchemy2 import alembic_helpers
 from sqlalchemy import create_engine
 
-from aireuskadi_db.base import Base
-from aireuskadi_db.schema import include_object
+from aireuskadi_db.base import AUTH_SCHEMA, SCHEMA, Base
+
+
+def include_object(obj, name, type_, reflected, compare_to):
+    """What Alembic compares with the models: only the tables of core and auth. PostGIS keeps
+    tables of its own (spatial_ref_sys, the ones of the tiger geocoder) and a migration must never
+    drop them."""
+    if type_ == "table" and getattr(obj, "schema", None) not in (SCHEMA, AUTH_SCHEMA):
+        return False
+    return alembic_helpers.include_object(obj, name, type_, reflected, compare_to)
 
 
 def run(connection) -> None:

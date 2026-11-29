@@ -390,7 +390,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{service=\"$service\"} | json | __error__=\"\" | message=\"row rejected\" | line_format \"{{.source}} row {{.row_number}} ({{.nima}}): {{.reason}}\"",
+          "expr": "{service=\"$service\"} | json | __error__=\"\" | message=\"row rejected\" | line_format \"{{.source}} {{.row_number}} {{.nima}}{{.station}} {{.ts}} {{.pollutant_name}}: {{.reason}}\"",
           "queryType": "range",
           "refId": "A"
         }

@@ -3,7 +3,8 @@
 // the key. Only someone logged in can ask, with a provider of the list and their own key, which stays
 // in the memory of this tab (never in localStorage, sessionStorage or a cookie).
 import { ApiError, type createApi } from "./api";
-import { airPollutantName, emissionName } from "./format";
+import { el, fillSelect, labelled } from "./dom";
+import { pollutantName } from "./format";
 import { language, texts } from "./i18n";
 import type { Language } from "./i18n/types";
 import type { Selection } from "./router";
@@ -16,7 +17,7 @@ export type AskFn = (question: string, llm: LlmChoice) => Promise<Insight>;
 export type ModelsFn = (provider: string, key: string) => Promise<string[]>;
 
 /** The providers of the list (the gateway accepts only these ids) and a model to start with. */
-export const PROVIDERS = [
+const PROVIDERS = [
   { id: "groq", name: "Groq", model: "openai/gpt-oss-120b" },
   { id: "openrouter", name: "OpenRouter", model: "openrouter/free" },
   { id: "gemini", name: "Google Gemini", model: "gemini-2.5-flash-lite" },
@@ -34,7 +35,7 @@ let models: string[] = [];
 const UNIT_QUESTIONS: readonly string[] = ["summary", "meaning"];
 
 /** A question of the list; `needsUnit`: it is about one unit, so it waits until one is open. */
-export interface QuestionItem {
+interface QuestionItem {
   key: string;
   label: string;
   needsUnit: boolean;
@@ -48,14 +49,14 @@ export function questionsOf(card: UnitCard | null, year: number, mapPollutant: s
   const t = texts();
   const emitted = new Map<string, string>();
   for (const emission of card?.emissions ?? []) {
-    if (emission.year === year) emitted.set(emission.pollutant, emissionName(emission.pollutant, emission.name));
+    if (emission.year === year) emitted.set(emission.pollutant, pollutantName(emission.pollutant, emission.name));
   }
   const names = new Map<string, string>();
   for (const station of card?.air_quality?.stations ?? []) {
-    for (const reading of station.readings) names.set(reading.pollutant, airPollutantName(reading.pollutant, emitted));
+    for (const reading of station.readings) names.set(reading.pollutant, pollutantName(reading.pollutant, emitted.get(reading.pollutant)));
   }
   // The pollutant of the map: with a unit, only if the unit has it; without one, always.
-  const shown = card ? emitted.get(mapPollutant) : airPollutantName(mapPollutant);
+  const shown = card ? emitted.get(mapPollutant) : pollutantName(mapPollutant);
   if (shown && !names.has(mapPollutant)) names.set(mapPollutant, shown);
   const pollutants = [...names].sort(([, a], [, b]) => a.localeCompare(b));
   return [
@@ -82,22 +83,13 @@ export function askFor(
     : api.generalInsight(question, lang, llm);
 }
 
-/** A label with its text and the field inside. */
-function labelled(text: string, field: HTMLElement): HTMLLabelElement {
-  const label = document.createElement("label");
-  label.append(text, field);
-  return label;
-}
-
 /** For someone who is not logged in: the two ways in, in the language of the page. */
 function logInFirst(): HTMLElement {
   const t = texts();
-  const paragraph = document.createElement("p");
-  paragraph.textContent = `${t.askLogIn} `;
+  const paragraph = el("p", `${t.askLogIn} `);
   for (const [path, words] of [["/user", t.askLogInLink], ["/user/signup", t.askSignUpLink]]) {
-    const link = document.createElement("a");
+    const link = el("a", words);
     link.href = `${path}?lang=${language()}`;
-    link.textContent = words;
     paragraph.append(link, " ");
   }
   return paragraph;
@@ -120,58 +112,46 @@ export function renderAsk(
   listModels: ModelsFn,
 ) {
   const t = texts();
-  const details = document.createElement("details");
+  const details = el("details");
   details.open = boxOpen;
   details.addEventListener("toggle", () => (boxOpen = details.open));
-  const summary = document.createElement("summary");
-  summary.textContent = t.askTitle;
-  details.append(summary);
+  details.append(el("summary", t.askTitle));
   root.replaceChildren(details);
   // Which unit the questions about a unit are about, or how to choose one.
-  const about = document.createElement("p");
-  about.className = "about";
-  about.textContent = card ? t.askHeading(card.name) : t.askChooseUnit;
-  details.append(about);
+  details.append(el("p", card ? t.askHeading(card.name) : t.askChooseUnit, "about"));
   if (account === null) {
     details.append(logInFirst());
     return;
   }
 
-  const provider = document.createElement("select");
-  provider.className = "provider";
-  for (const item of PROVIDERS) {
-    const option = document.createElement("option");
-    option.value = item.id;
-    option.textContent = item.name;
-    provider.append(option);
-  }
-  provider.value = choice.provider;
-  const status = document.createElement("p");
+  const provider = el("select", undefined, "provider");
+  fillSelect(provider, PROVIDERS.map((item) => [item.id, item.name]), choice.provider);
+  const status = el("p");
   status.setAttribute("role", "status");
+  // Why a question or the list of models failed, in words: never what the server wrote. The session
+  // ended (401): the same words and the two ways in as for someone logged out.
+  const showError = (error: unknown) => {
+    const code = error instanceof ApiError ? error.status : 0;
+    if (code === 401) status.replaceChildren(...logInFirst().childNodes);
+    else if (code === 429) status.textContent = t.askTooMany;
+    else if (code === 403) status.textContent = t.askKeyRefused;
+    else status.textContent = t.askNotAvailable;
+  };
   // The models that exist for this key: a list, so that nobody asks one that does not exist. Until
   // the provider says them (the key is needed for that), only the one to start with.
-  const model = document.createElement("select");
-  model.className = "model";
+  const model = el("select", undefined, "model");
   const fillModels = () => {
     const names = models.length ? models : [choice.model];
     if (!names.includes(choice.model)) choice.model = names[0];
-    model.replaceChildren(
-      ...names.map((name) => {
-        const option = document.createElement("option");
-        option.value = option.textContent = name;
-        return option;
-      }),
-    );
-    model.value = choice.model;
+    model.replaceChildren();
+    fillSelect(model, names.map((name) => [name, name]), choice.model);
   };
   fillModels();
-  const key = document.createElement("input");
+  const key = el("input");
   key.type = "password";
   key.autocomplete = "off";
   key.value = choice.key;
-  const keyNote = document.createElement("p");
-  keyNote.className = "note";
-  keyNote.textContent = t.keyNote;
+  const keyNote = el("p", t.keyNote, "note");
   // Asks the provider which models the key can use (when there is a key).
   const loadModels = async () => {
     if (!choice.key) return;
@@ -181,8 +161,7 @@ export function renderAsk(
       fillModels();
       status.textContent = "";
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) status.replaceChildren(...logInFirst().childNodes);
-      else status.textContent = failure(error);
+      showError(error);
     }
   };
   // A new provider brings its own model to start with, and its own list; what is chosen is
@@ -207,28 +186,22 @@ export function renderAsk(
   // A key that was typed before (the box is drawn again for another unit) and has no list yet.
   if (choice.key && !models.length) void loadModels();
 
-  const question = document.createElement("select");
-  question.className = "question";
+  const question = el("select", undefined, "question");
   question.setAttribute("aria-label", t.askChoiceLabel);
   for (const item of questionsOf(card, selection.year, selection.pollutant)) {
-    const option = document.createElement("option");
-    option.value = item.key;
     // Without a unit, the questions about one are there, in another colour, but cannot be chosen.
     const waits = item.needsUnit && !card;
-    option.textContent = waits ? `${item.label} (${t.askNeedsUnit})` : item.label;
+    const option = el("option", waits ? `${item.label} (${t.askNeedsUnit})` : item.label, item.needsUnit ? "needs-unit" : undefined);
+    option.value = item.key;
     option.disabled = waits;
-    if (item.needsUnit) option.className = "needs-unit";
     question.append(option);
   }
   // The first question that can be asked is the one chosen to start with.
   question.value = [...question.options].find((option) => !option.disabled)?.value ?? "";
-  const button = document.createElement("button");
+  const button = el("button", t.askButton);
   button.type = "button";
-  button.textContent = t.askButton;
-  const answer = document.createElement("p");
-  answer.className = "answer";
-  const note = document.createElement("p");
-  note.className = "note";
+  const answer = el("p", undefined, "answer");
+  const note = el("p", undefined, "note");
 
   button.addEventListener("click", async () => {
     // Without a key nothing is sent: the gateway would only refuse it.
@@ -246,9 +219,7 @@ export function renderAsk(
       note.textContent = t.generatedNote;
       status.textContent = "";
     } catch (error) {
-      // The session ended (401): the same words and the two ways in as for someone logged out.
-      if (error instanceof ApiError && error.status === 401) status.replaceChildren(...logInFirst().childNodes);
-      else status.textContent = failure(error);
+      showError(error);
     } finally {
       button.disabled = false;
     }
@@ -265,13 +236,4 @@ export function renderAsk(
     answer,
     note,
   );
-}
-
-/** Why a question failed, in words: never what the server wrote. */
-function failure(error: unknown): string {
-  const t = texts();
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 429) return t.askTooMany;
-  if (status === 403) return t.askKeyRefused;
-  return t.askNotAvailable;
 }

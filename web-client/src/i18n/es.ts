@@ -16,6 +16,8 @@ export const es: Texts = {
   emissionsCredit: "Emisiones: registro E-PRTR, Open Data Euskadi, CC BY 4.0.",
   airCredit: (attribution) => `Calidad del aire: ${attribution}`,
   loadingMap: "Cargando el mapa…",
+  pageDescription:
+    "Mapa 3D de la calidad del aire y de las emisiones industriales declaradas de Euskadi, municipio a municipio.",
   pageNotFound: "Esta página no existe.",
 
   serviceUnreachable: "No se puede contactar con el servicio.",
@@ -39,6 +41,8 @@ export const es: Texts = {
   notEnoughData: "Datos insuficientes",
   partialDay: (hours) => `${hours} de 24 horas`,
   hour: (day, month, time) => `${day} ${month}, ${time} UTC`,
+  day: (day, month, year) => `${day} ${month} ${year}`,
+  updatedOn: (day) => `Última actualización: ${day}.`,
 
   closePanel: "Cerrar el panel",
   loading: "Cargando…",
@@ -68,14 +72,6 @@ export const es: Texts = {
   legendNote: "Columnas: estaciones. Suelo: media de las estaciones de cada municipio.",
   legendNoStationOrRatio: "Sin estación o sin comparación",
 
-  airPollutants: {
-    NO2: "Dióxido de nitrógeno",
-    PM25: "Partículas PM2,5",
-    PM10: "Partículas PM10",
-    O3: "Ozono",
-    SO2: "Dióxido de azufre",
-    CO: "Monóxido de carbono",
-  },
   trendLink: "Tendencia",
   trendTableCaption: (year) => `Toneladas por sector en ${year}`,
   trendTitle: (pollutant, from, to) => `${pollutant} en Euskadi, ${from}-${to}`,
@@ -86,6 +82,20 @@ export const es: Texts = {
   noInventory: "El inventario no tiene datos de este contaminante.",
   nfrParticlesNote: "En 2024 los sectores NFR de las partículas en suspensión totales no suman el total publicado.",
 
+  seriesButton: "Ver la evolución",
+  seriesPollutantLabel: "Contaminante",
+  seriesPeriodLabel: "Periodo",
+  seriesPeriods: { day: "Últimas 24 horas", week: "Últimos 7 días", month: "Últimos 30 días" },
+  seriesGuideline: (period, value) => `Valor guía de la OMS (${period === "8h" ? "8 horas" : "24 horas"}): ${value}`,
+  seriesNoGuideline: "Este contaminante no tiene valor guía de la OMS.",
+  seriesHourlyNote: "El valor de cada hora; el valor guía de la OMS es para una media más larga, así que una hora por encima no es aún un mal día.",
+  seriesDailyNote: "La media de cada día; un punto hueco es un día con menos de 18 horas medidas.",
+  seriesEightHourDaily: "Por días no se dibuja la línea de la OMS: su valor guía de 8 horas es para las peores 8 horas del día, no para la media del día.",
+  seriesWhoLabel: "Valor guía de la OMS",
+  seriesEmpty: "No hay valores en este periodo.",
+  seriesValue: "Valor",
+  seriesTime: "Momento",
+  seriesTableCaption: (pollutant) => `${pollutant} en esta estación`,
   askTitle: "Pregunta a un modelo de lenguaje",
   askChooseUnit: "Abre un municipio en el mapa para preguntar sobre él.",
   askNeedsUnit: "elige un municipio",
@@ -111,17 +121,6 @@ export const es: Texts = {
   questionWhoRatio: "¿Qué significa la comparación con la OMS?",
   questionDensity: "¿Qué significa t/km²?",
   questionPollutant: (name) => `${name}: ¿qué es?`,
-  inventoryPollutants: {
-    NOX: "Óxidos de nitrógeno (NOx)",
-    SOX: "Óxidos de azufre (SOx)",
-    NH3: "Amoníaco",
-    NMVOC: "Compuestos orgánicos volátiles no metánicos",
-    CO: "Monóxido de carbono",
-    TSP: "Partículas en suspensión totales",
-    PM10: "Partículas PM10",
-    PM25: "Partículas PM2,5",
-    CH4: "Metano",
-  },
   // The names of the source are already in Spanish.
   sectors: { "TOTAL-TOTAL": "Total" },
   pollutants: {

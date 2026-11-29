@@ -1,35 +1,36 @@
 """The accounts of the site (auth.app_user).
 
-Skipped unless DATABASE_URL is set. Each test starts with no accounts.
+The tests that use the database are skipped unless DATABASE_URL is set. Each of them starts
+with no accounts.
 """
 
-import os
-
 import pytest
-from aireuskadi_db import migrate
-from aireuskadi_db.accounts import Accounts
+from aireuskadi_db.accounts import Accounts, good_password, hash_password
 from aireuskadi_db.admin_cli import main
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
-
-URL = os.environ.get("DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="DATABASE_URL is not set")
-
-
-@pytest.fixture
-def engine():
-    engine = create_engine(URL)
-    migrate(engine)
-    with engine.begin() as conn:
-        conn.execute(text("DELETE FROM auth.app_user"))
-    yield engine
-    engine.dispose()
 
 
 @pytest.fixture
 def accounts(engine):
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM auth.app_user"))
     return Accounts(sessionmaker(engine, expire_on_commit=False))
+
+
+@pytest.mark.parametrize(
+    ("password", "good"),
+    [
+        ("abc-12", True),  # 6 characters, one of them special
+        ("pass!word", True),
+        ("abc-1", False),  # 5 characters
+        ("abcdef", False),  # no special character
+        ("abc 12", False),  # a space is not a special character
+    ],
+)
+def test_a_password_has_at_least_6_characters_and_one_that_is_special(password, good):
+    assert good_password(password) is good
 
 
 def test_a_name_with_capitals_is_refused_by_the_table_itself(engine):
@@ -66,10 +67,11 @@ def test_the_password_is_stored_as_a_bcrypt_hash_and_the_account_is_not_an_admin
         ("ab", "a-long-password-1"),
         ("user 1", "a-long-password-1"),
         ("user1", "abcd"),
-        ("user1", "x" * 73),  # bcrypt reads only 72 bytes
+        ("user1", "abcdefgh"),  # no special character
+        ("user1", "x-" * 37),  # bcrypt reads only 72 bytes
     ],
 )
-def test_a_bad_name_or_a_short_password_is_refused(accounts, name, password):
+def test_a_bad_name_or_a_bad_password_is_refused(accounts, name, password):
     with pytest.raises(ValueError):
         accounts.add(name, password)
 
@@ -82,9 +84,8 @@ def test_a_name_that_is_taken_is_refused(accounts):
 
 
 def test_the_command_adds_promotes_and_lists_and_never_prints_the_password(
-    engine, accounts, monkeypatch, capsys
+    accounts, monkeypatch, capsys
 ):
-    monkeypatch.setenv("DATABASE_URL", URL)
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "a-long-password-1")
 
     main(["add", "user1"])
@@ -98,8 +99,7 @@ def test_the_command_adds_promotes_and_lists_and_never_prints_the_password(
     assert accounts.find_by_name("user1").is_admin is True
 
 
-def test_the_command_stops_if_the_two_passwords_differ(engine, accounts, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", URL)
+def test_the_command_stops_if_the_two_passwords_differ(accounts, monkeypatch):
     typed = iter(["a-long-password-1", "a-long-password-2"])
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(typed))
 
@@ -110,10 +110,16 @@ def test_the_command_stops_if_the_two_passwords_differ(engine, accounts, monkeyp
 
 @pytest.mark.parametrize(
     ("name", "password"),
-    [("user1", "a" * 12), ("ab", "a" * 12), ("user2", "abcd"), ("Us er", "a" * 12)],
+    [
+        ("user1", "a-long-password-1"),
+        ("ab", "a-long-password-1"),
+        ("user2", "abcd"),
+        ("user2", "abcdefgh"),
+        ("Us er", "a-long-password-1"),
+    ],
 )
-def test_a_sign_up_with_a_taken_or_bad_name_or_a_short_password_is_none(accounts, name, password):
-    accounts.add("user1", "a" * 12)
+def test_a_sign_up_with_a_taken_or_bad_name_or_a_bad_password_is_none(accounts, name, password):
+    accounts.add("user1", "a-long-password-1")
 
     assert accounts.sign_up(name, password) is None
 
@@ -125,7 +131,7 @@ def test_every_failed_login_costs_one_bcrypt_check_whatever_the_account(
 ):
     # How long a login takes must not say whether the account exists: a password longer than
     # bcrypt reads, or a name that does not exist, costs the same slow check as a wrong password.
-    accounts.add("user1", "a" * 12)
+    accounts.add("user1", "a-long-password-1")
     checks = []
     monkeypatch.setattr(
         "aireuskadi_db.accounts.verify_password", lambda *args: checks.append(1) or False
@@ -135,6 +141,18 @@ def test_every_failed_login_costs_one_bcrypt_check_whatever_the_account(
     assert checks == [1]
 
 
-def test_a_password_of_five_characters_is_enough(accounts):
-    assert accounts.sign_up("user3", "abcde") is not None
-    assert accounts.authenticate("user3", "abcde") is not None
+def test_a_password_of_six_characters_with_a_special_one_is_enough(accounts):
+    assert accounts.sign_up("user3", "abcd-1") is not None
+    assert accounts.authenticate("user3", "abcd-1") is not None
+
+
+def test_an_account_made_before_the_rule_of_the_password_still_logs_in(accounts, engine):
+    # The rule is checked when an account is made, never at the login: "abcde" (5 characters, none
+    # special) was a good password before it.
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO auth.app_user (username, hashed_password) VALUES ('user1', :hash)"),
+            {"hash": hash_password("abcde")},
+        )
+
+    assert accounts.authenticate("user1", "abcde").username == "user1"

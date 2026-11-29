@@ -5,8 +5,7 @@ Every test works inside a transaction that is rolled back, so no row stays in th
 
 import pytest
 from aireuskadi_db import District, Municipality, Territory
-from conftest import layers
-from fakes import wiggly_pair
+from fakes import layers, wiggly_pair
 from ingestion_worker.boundaries.layers import load_boundaries, municipality_records
 from sqlalchemy import func, select
 

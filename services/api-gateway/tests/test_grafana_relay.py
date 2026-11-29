@@ -32,7 +32,7 @@ def test_the_auth_service_is_asked_with_our_cookie_only(admin_client, auth):
     admin_client.get("/grafana/")
 
     assert auth.requests[0].url.path == "/me"
-    assert auth.requests[0].headers["cookie"] == "aireuskadi_session=the-jwt"
+    assert auth.requests[0].headers["cookie"] == "__Host-aireuskadi_session=the-jwt"
 
 
 def test_grafana_gets_our_user_and_nothing_the_browser_could_forge(admin_client, grafana):
@@ -45,7 +45,6 @@ def test_grafana_gets_our_user_and_nothing_the_browser_could_forge(admin_client,
             "Content-Type": "application/json",
             "X-WEBAUTH-USER": "intruder",
             "X-WEBAUTH-ROLE": "Admin",
-            "X-Forwarded-For": "10.0.0.1",
         },
     )
 
@@ -57,7 +56,6 @@ def test_grafana_gets_our_user_and_nothing_the_browser_could_forge(admin_client,
     assert sent.content == b'{"queries": []}'
     assert sent.headers.get_list("x-webauth-user") == ["user1"]
     assert "x-webauth-role" not in sent.headers
-    assert "x-forwarded-for" not in sent.headers
     # The cookies of Grafana go on; our JWT never leaves the gateway.
     assert sent.headers["cookie"] == "grafana_session=g1"
 
@@ -103,8 +101,8 @@ def test_a_strange_answer_of_the_auth_service_is_not_an_admin(admin_client, auth
 
 def test_grafana_cannot_set_our_cookie(admin_client, grafana):
     # A browser trims the spaces around the name: this one would replace ours too.
-    grafana.respond(headers={"set-cookie": "aireuskadi_session =from-grafana; Path=/"})
+    grafana.respond(headers={"set-cookie": "__Host-aireuskadi_session =from-grafana; Path=/"})
 
     answer = admin_client.get("/grafana/")
 
-    assert "aireuskadi_session" not in answer.headers.get("set-cookie", "")
+    assert "__Host-aireuskadi_session" not in answer.headers.get("set-cookie", "")

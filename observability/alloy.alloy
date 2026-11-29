@@ -37,23 +37,7 @@ discovery.relabel "containers" {
 loki.source.docker "containers" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.relabel.containers.output
-  forward_to = [loki.process.noise.receiver]
-}
-
-// Lines that are not a problem of AirEuskadi are dropped before they reach Loki. The tunnel
-// (Tailscale Funnel) writes "http: TLS handshake error from ...: EOF" every time someone opens a
-// connection and closes it before TLS is done (scanners, a browser that opens a spare connection):
-// nothing reached the gateway. Only the ones that end in EOF: any other TLS error (a certificate
-// that expired, for example) stays, because then nobody can open the page. They are counted in
-// loki_process_dropped_lines_total.
-loki.process "noise" {
   forward_to = [loki.write.loki.receiver]
-
-  stage.match {
-    selector            = "{service=\"tunnel\"} |~ \"TLS handshake error from .*: EOF[[:space:]]*$\""
-    action              = "drop"
-    drop_counter_reason = "tls_handshake_not_finished"
-  }
 }
 
 loki.write "loki" {
@@ -84,9 +68,10 @@ prometheus.scrape "containers" {
 // `service` is the name of the Compose service ("redis", "ingestion-scheduler"...). cAdvisor does
 // not always know the labels of Compose (with the containerd image store it may take minutes or
 // never), but it always gives the image, so the service is taken from the image when the label
-// is missing: "docker.io/library/aireuskadi-postgres:latest" is "postgres", "redis:7-alpine" is
-// "redis", "grafana/grafana:12.0.0" is "grafana". What has no image is not a container, and the
-// labels that would put the paths of the machine into every series are dropped.
+// is missing: "docker.io/library/aireuskadi-postgres:latest" is "postgres",
+// "redis:7.4.12-alpine@sha256:..." is "redis", "grafana/grafana:12.4.16@sha256:..." is "grafana".
+// What has no image is not a container, and the labels that would put the paths of the machine
+// into every series are dropped.
 prometheus.relabel "containers" {
   forward_to = [prometheus.remote_write.prometheus.receiver]
 
