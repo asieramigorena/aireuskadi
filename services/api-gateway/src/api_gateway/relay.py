@@ -34,11 +34,14 @@ NOT_RETURNED = HOP_BY_HOP | {"content-length", "content-encoding", "date"}
 
 def headers_to_send(request: Request) -> dict:
     """The headers of the browser that can go on. None starting with x-webauth-: Grafana believes
-    those, so only the gateway sets them."""
+    those, so only the gateway sets them. Each value goes on as the bytes that came: one can have a
+    letter that is not ASCII (Grafana sends the title of the dashboard, "AirEuskadi · Health"),
+    which httpx cannot write from a text."""
     headers = {}
-    for name, value in request.headers.items():
+    for raw_name, raw_value in request.headers.raw:
+        name = raw_name.decode("latin-1").lower()
         if name not in NOT_SENT and not name.startswith("x-webauth-"):
-            headers[name] = value
+            headers[name] = raw_value
     return headers
 
 
