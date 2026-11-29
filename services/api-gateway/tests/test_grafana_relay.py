@@ -60,6 +60,18 @@ def test_grafana_gets_our_user_and_nothing_the_browser_could_forge(admin_client,
     assert sent.headers["cookie"] == "grafana_session=g1"
 
 
+def test_a_header_with_a_letter_that_is_not_ascii_reaches_grafana_as_it_came(admin_client, grafana):
+    # Grafana sends the title of the dashboard in a header ("AirEuskadi · Health"): it was a 500.
+    title = "AirEuskadi · Health".encode()
+
+    answer = admin_client.post(
+        "/grafana/api/ds/query", content=b"{}", headers={"X-Dashboard-Title": title}
+    )
+
+    assert answer.status_code == 200
+    assert (b"x-dashboard-title", title) in grafana.requests[0].headers.raw
+
+
 def test_the_answer_of_grafana_comes_back_with_its_status_and_cookies(admin_client, grafana):
     grafana.respond(
         302,
