@@ -6,7 +6,7 @@
 # Stage 1: compile the web page (tsc checks the types, Vite makes web-client/dist).
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
 WORKDIR /web
 COPY web-client/package.json web-client/package-lock.json ./
 RUN npm ci
