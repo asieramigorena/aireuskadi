@@ -3,11 +3,12 @@ until the register publishes it."""
 
 from collections.abc import Callable
 
-from aireuskadi_db import FacilityEmission
+from aireuskadi_db import FacilityEmission, SourceUpdate
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ingestion_worker.common.editions import newest_edition
+from ingestion_worker.eprtr.run import SOURCE
 
 
 def years_to_load(
@@ -35,3 +36,16 @@ def years_to_load(
 def latest_loaded_year(session: Session) -> int | None:
     """The highest year that has emissions in core, or None if there are none."""
     return session.scalar(select(func.max(FacilityEmission.year)))
+
+
+def years_without_date(session: Session) -> list[int]:
+    """The years that have emissions in core but no date of their last update yet: the legal
+    notice of Open Data Euskadi asks to mention it (read_update reads it)."""
+    dated = select(SourceUpdate.edition).where(SourceUpdate.source == SOURCE)
+    query = (
+        select(FacilityEmission.year)
+        .distinct()
+        .where(FacilityEmission.year.not_in(dated))
+        .order_by(FacilityEmission.year)
+    )
+    return list(session.scalars(query))

@@ -4,10 +4,10 @@ The downloads are fakes; the database is the real one and `engine` (conftest.py)
 """
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from aireuskadi_db import IngestionRun
-from fakes import FILE, fake_fetch, inventory_fetch, inventory_files
+from aireuskadi_db import IngestionRun, SourceUpdate
+from fakes import CATALOG_PAGE, FILE, fake_fetch, inventory_fetch, inventory_files
 from ingestion_worker import jobs as jobs_module
 from ingestion_worker.jobs import default_jobs
 from ingestion_worker.scheduler import RunHistory
@@ -69,6 +69,30 @@ def test_the_eprtr_job_loads_the_year_it_has_and_the_next_one_if_the_register_pu
             select(IngestionRun).where(IngestionRun.source == "eprtr_air").order_by(IngestionRun.id)
         ).all()
         assert [r.status for r in runs[-2:]] == ["succeeded", "succeeded"]
+
+
+def test_the_eprtr_job_reads_the_date_of_a_year_that_has_none_without_loading_it_again(
+    engine, boundaries, monkeypatch
+):
+    # The date that the legal notice of Open Data Euskadi asks to mention: only the catalog page of
+    # that year is read, its file is not loaded again.
+    requested = []
+
+    def fetch(url):
+        requested.append(url)
+        return CATALOG_PAGE.encode() if "/catalogo/" in url else FILE
+
+    monkeypatch.setattr(jobs_module, "url_exists", lambda url: "_2023/" in url)
+    monkeypatch.setattr(jobs_module, "latest_loaded_year", lambda session: 2023)
+    monkeypatch.setattr(jobs_module, "years_without_date", lambda session: [2021])
+    jobs = default_jobs(engine, fetch=fetch, now=lambda: NOW)
+
+    job(jobs, "eprtr_air").run()
+
+    files = [u for u in requested if u.endswith("aire_eprtr.csv")]
+    assert [re.search(r"e_prtr_euskadi_(\d+)", u).group(1) for u in files] == ["2023"]
+    with Session(engine) as session:
+        assert session.get(SourceUpdate, ("eprtr_air", 2021)).updated_on == date(2026, 9, 28)
 
 
 def inventory_runs(engine):

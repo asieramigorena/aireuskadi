@@ -27,8 +27,11 @@ case "$*" in
   *"config --services"*)
     if [ -f "$FAKE_DIR/compose-broken" ]; then echo "invalid compose file" >&2; exit 1; fi
     cat "$FAKE_DIR/services" ;;
-  *"ps --services --status running"*) printf 'api-gateway\ngrafana\n' ;;
-  *" up -d --remove-orphans"*) if [ -f "$FAKE_DIR/up-fails" ]; then exit 1; fi ;;
+  *"ps --services --status running"*) printf 'api-gateway\ngrafana\nredis\n' ;;
+  *" exec -T redis "*) if [ -f "$FAKE_DIR/cache-fails" ]; then exit 1; fi ;;
+  *" up -d --remove-orphans"*)
+    if [ -f "$FAKE_DIR/up-fails" ]; then cat "$FAKE_DIR/up-fails" >&2; exit 1; fi
+    if [ -f "$FAKE_DIR/up-fails-once" ]; then cat "$FAKE_DIR/up-fails-once" >&2; rm "$FAKE_DIR/up-fails-once"; exit 1; fi ;;
 esac
 """
 # runuser -u <user> -- <command...>: writes itself down and then runs the command, like the real one.
@@ -62,6 +65,10 @@ def update(vm):
         "AIREUSKADI_REPO": str(vm / "repo"),
         "AIREUSKADI_SECRETS": str(vm / "secrets.env"),
         "AIREUSKADI_DEPLOYED": str(vm / "deployed"),
+        "AIREUSKADI_INSTALLED_UPDATE": str(vm / "installed" / "aireuskadi-update"),
+        "AIREUSKADI_INSTALLED_SECRETS": str(vm / "installed" / "aireuskadi-fetch-secrets"),
+        "AIREUSKADI_VAULT_ENV": str(vm / "vault.env"),
+        "AIREUSKADI_DOWN_TRIED": str(vm / "down-tried"),
     }
     result = subprocess.run(
         ["bash", str(SCRIPT)], check=False, env=env, capture_output=True, text=True
@@ -94,8 +101,26 @@ def test_a_new_commit_of_pro_is_deployed_and_remembered(vm):
         # data, so that one is changed by hand.
         f"{compose(vm)} pull --quiet db-init api-gateway grafana",
         f"{compose(vm)} up -d --remove-orphans",
+        f"{compose(vm)} ps --services --status running",
+        # The answers of the services that the gateway kept were made by the old version: they go.
+        # Not the texts of the language model (aireuskadi:insight:...), which are kept for days.
+        # (the fake writes the arguments down without their quotes)
+        (
+            f"{compose(vm)} exec -T redis sh -c "
+            "set -o pipefail; redis-cli --scan --pattern 'aireuskadi:gateway:*' | xargs -r redis-cli del"
+        ),
         "docker image prune --force",
     ]
+    assert (vm / "deployed").read_text().strip() == "bbb"
+
+
+def test_a_cache_that_cannot_be_emptied_does_not_make_the_deployment_fail(vm):
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "cache-fails").write_text("")
+
+    result, _, _ = update(vm)
+
+    assert result.returncode == 0, result.stderr
     assert (vm / "deployed").read_text().strip() == "bbb"
 
 
@@ -133,12 +158,146 @@ def test_the_first_time_everything_is_deployed_and_the_mounted_files_are_read_ag
 
 def test_a_deployment_that_fails_is_not_remembered_so_the_next_time_tries_again(vm):
     (vm / "deployed").write_text("aaa\n")
-    (vm / "up-fails").write_text("")
+    (vm / "up-fails").write_text("dependency failed to start: container db-init exited (1)")
 
-    result, _, _ = update(vm)
+    result, docker, _ = update(vm)
 
     assert result.returncode != 0
     assert (vm / "deployed").read_text().strip() == "aaa"
+    # Any other failure leaves the stack that was running as it is: never a `down` for it.
+    assert not any(call.endswith(" down") for call in docker)
+
+
+# What the VM said on 2026-11-28 (Docker Compose 2.40.3): an old network of the stack, with another
+# name, kept the subnet of a new one. A network whose settings changed Compose makes again itself.
+POOL_OVERLAPS = (
+    "failed to create network aireuskadi_grafana: Error response from daemon: invalid pool"
+    " request: Pool overlaps with other one on this address space"
+)
+
+
+def test_a_subnet_that_an_old_network_keeps_is_freed_with_a_short_stop(vm):
+    # The stack is stopped (its data stays; the old network goes) and started again: a minute or
+    # two without the site.
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "up-fails-once").write_text(POOL_OVERLAPS)
+
+    result, docker, _ = update(vm)
+
+    assert result.returncode == 0, result.stderr
+    down = docker.index(f"{compose(vm)} down")
+    up = f"{compose(vm)} up -d --remove-orphans"
+    # `down` removes only the networks that are still in the compose: an old one that left it, and
+    # that no container uses, goes too.
+    prune = "docker network prune --force --filter label=com.docker.compose.project=aireuskadi"
+    assert docker[down - 1 : down + 3] == [up, f"{compose(vm)} down", prune, up]
+    assert (vm / "deployed").read_text().strip() == "bbb"
+
+
+def test_a_network_that_cannot_be_made_again_is_stopped_only_once_for_a_commit(vm):
+    # A subnet taken by a network that is not of the stack fails again after the `down`: the timer
+    # must not stop the site every five minutes, it waits for someone to look.
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "up-fails").write_text(POOL_OVERLAPS)
+    first, docker, _ = update(vm)
+    (vm / "calls.txt").unlink()
+
+    second, docker_again, _ = update(vm)
+
+    assert first.returncode != 0 and second.returncode != 0
+    assert docker.count(f"{compose(vm)} down") == 1
+    assert f"{compose(vm)} down" not in docker_again
+
+
+def test_an_error_that_only_quotes_the_words_is_not_taken_for_a_network(vm):
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "up-fails").write_text('exec: "Pool overlaps": executable file not found')
+
+    result, docker, _ = update(vm)
+
+    assert result.returncode != 0
+    assert f"{compose(vm)} down" not in docker
+
+
+def test_a_new_version_of_this_script_in_pro_is_installed_and_does_the_deployment(vm):
+    # What is installed in /usr/local/sbin follows pro: nobody has to install it by hand.
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "repo" / "deploy").mkdir()
+    (vm / "repo" / "deploy" / "update.sh").write_text(SCRIPT.read_text())
+    installed = vm / "installed" / "aireuskadi-update"
+    installed.parent.mkdir()
+    installed.write_text("#!/usr/bin/env bash\necho the old version\n")
+
+    result, docker, calls = update(vm)
+
+    assert result.returncode == 0, result.stderr
+    assert installed.read_text() == SCRIPT.read_text()
+    # The new version runs the deployment, from the start.
+    assert calls.count("git fetch --quiet origin pro") == 2
+    assert f"{compose(vm)} up -d --remove-orphans" in docker
+    assert (vm / "deployed").read_text().strip() == "bbb"
+
+
+def test_a_new_fetch_secrets_in_pro_is_installed_and_reads_the_vault_before_the_deployment(vm):
+    # A secret that a new compose needs is in the file before the compose is read.
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "vault.env").write_text("VAULT_ID=ocid1.vault.test\n")
+    (vm / "repo" / "deploy").mkdir()
+    new = '#!/usr/bin/env bash\necho "fetch-secrets $VAULT_ID" >> "$FAKE_CALLS"\n'
+    (vm / "repo" / "deploy" / "fetch-secrets.sh").write_text(new)
+    installed = vm / "installed" / "aireuskadi-fetch-secrets"
+    installed.parent.mkdir()
+    installed.write_text("#!/usr/bin/env bash\n")
+
+    result, _, calls = update(vm)
+
+    assert result.returncode == 0, result.stderr
+    assert installed.read_text() == new
+    read = calls.index("fetch-secrets ocid1.vault.test")
+    assert read < calls.index(f"{compose(vm)} config --services")
+
+
+def test_a_new_fetch_secrets_that_fails_is_not_installed_so_the_next_time_tries_again(vm):
+    (vm / "deployed").write_text("aaa\n")
+    (vm / "vault.env").write_text("VAULT_ID=ocid1.vault.test\n")
+    (vm / "repo" / "deploy").mkdir()
+    (vm / "repo" / "deploy" / "fetch-secrets.sh").write_text("#!/usr/bin/env bash\nexit 1\n")
+    installed = vm / "installed" / "aireuskadi-fetch-secrets"
+    installed.parent.mkdir()
+    installed.write_text("#!/usr/bin/env bash\n")
+
+    result, docker, _ = update(vm)
+
+    assert result.returncode != 0
+    assert installed.read_text() == "#!/usr/bin/env bash\n"
+    assert not (vm / "installed" / "aireuskadi-fetch-secrets.new").exists()
+    assert docker == []
+
+
+@pytest.mark.parametrize("broken", ["syntax", "symlink", "symlinked folder"])
+def test_a_version_of_this_script_that_cannot_run_is_not_installed(vm, broken):
+    # Installed, it would run every time and could never deploy the commit that fixes it. A link is
+    # never followed: it could point to any file of the VM, which root would copy.
+    (vm / "deployed").write_text("aaa\n")
+    script = vm / "repo" / "deploy" / "update.sh"
+    if broken == "symlinked folder":
+        (vm / "elsewhere").mkdir()
+        (vm / "elsewhere" / "update.sh").write_text(SCRIPT.read_text())
+        (vm / "repo" / "deploy").symlink_to(vm / "elsewhere")
+    else:
+        (vm / "repo" / "deploy").mkdir()
+    if broken == "syntax":
+        script.write_text("#!/usr/bin/env bash\nif then fi\n")
+    elif broken == "symlink":
+        (vm / "not-a-script").write_text("a file of the VM\n")
+        script.symlink_to(vm / "not-a-script")
+    installed = vm / "installed" / "aireuskadi-update"
+    installed.parent.mkdir()
+    installed.write_text("#!/usr/bin/env bash\necho the old version\n")
+
+    update(vm)
+
+    assert installed.read_text() == "#!/usr/bin/env bash\necho the old version\n"
 
 
 def test_without_the_secrets_of_the_vault_it_does_nothing_and_waits_for_the_next_time(vm):
