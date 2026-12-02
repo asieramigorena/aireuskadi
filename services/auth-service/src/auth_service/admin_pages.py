@@ -67,6 +67,9 @@ h1 {
 nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.25rem; }
 nav form { margin: 0; }
 nav a, nav button {
+  /* The same box for both: a button counts its padding inside its height, a link outside, and on a
+     phone (min-height below) the button to log out was smaller than the links. */
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   padding: 0.4rem 0.9rem;
