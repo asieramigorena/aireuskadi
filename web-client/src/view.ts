@@ -44,6 +44,17 @@ export function fitView(width: number, height: number) {
   };
 }
 
+/** The view with its centre moved back inside the Basque Country, if it was dragged out of it: the
+ * map can be moved around the country but never lost off the screen. */
+export function keepInView<T extends { longitude: number; latitude: number }>(view: T): T {
+  const within = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+  return {
+    ...view,
+    longitude: within(view.longitude, BOUNDS[0][0], BOUNDS[1][0]),
+    latitude: within(view.latitude, BOUNDS[0][1], BOUNDS[1][1]),
+  };
+}
+
 interface Box {
   left: number;
   top: number;

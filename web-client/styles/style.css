@@ -570,6 +570,49 @@ body {
   font-size: 0.85rem;
 }
 
+/* Back to the whole country: on the sea, just above the closed box of the questions. */
+.recentre {
+  position: absolute;
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--ask-closed) + 1.4rem);
+  z-index: 1;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--sea-line);
+  border-radius: 999px;
+  background: var(--sea);
+  color: var(--text-on-sea);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.recentre:hover {
+  border-color: var(--muted-on-sea);
+}
+
+/* On a very narrow phone the legend and a button with words do not fit side by side: the button
+ * is a round one with a sign. Its words stay in it, for whoever does not see the screen. */
+@media (max-width: 24rem) {
+  .recentre {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .recentre::before {
+    /* The sign is only seen: a screen reader says the words of the button and not "bullseye". */
+    content: "◎" / "";
+    font-size: 1.3rem;
+  }
+}
+
+/* With the panel open the button would cover it (at the side) or be under it (the sheet of a
+ * phone): it waits for the panel to close. */
+#panel:not([hidden]) ~ .recentre {
+  display: none;
+}
+
 /* The questions to a language model: a small box in the bottom right corner, always there. It opens
  * and closes from its title line. Next to the panel when the panel is open on the right. */
 .ask-box {
@@ -654,6 +697,10 @@ body {
 
 /* A finger needs more room than a pointer. */
 @media (pointer: coarse) {
+  .recentre {
+    min-height: 2.75rem;
+  }
+
   #panel .trend a.sectors {
     min-height: 2.75rem;
     display: inline-flex;
@@ -737,6 +784,15 @@ body {
 
   .air-view .ask-box {
     bottom: calc(var(--bottom) + 3.4rem);
+  }
+
+  /* On a narrow screen the closed box of the questions is a little higher: the button too. */
+  .recentre {
+    bottom: calc(var(--bottom) + 1.9rem + var(--ask-closed) + 1.4rem);
+  }
+
+  .air-view .recentre {
+    bottom: calc(var(--bottom) + 3.4rem + var(--ask-closed) + 1.4rem);
   }
 
   /* Closed, the box of the questions is as wide as its title, not as the screen. */
