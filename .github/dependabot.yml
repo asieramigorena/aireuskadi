@@ -13,6 +13,12 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+    ignore:
+      # A new major version of PostgreSQL does not open the data of the old one, and database/
+      # installs PostGIS for one major version: that jump is done by hand, with a copy and
+      # pg_upgrade. New digests of postgres:17, which carry its minor releases, still come.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: "/"
