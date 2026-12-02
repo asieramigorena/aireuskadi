@@ -43,6 +43,7 @@ export const es: Texts = {
   hour: (day, month, time) => `${day} ${month}, ${time} UTC`,
   day: (day, month, year) => `${day} ${month} ${year}`,
   updatedOn: (day) => `Última actualización: ${day}.`,
+  recentre: "Centrar el mapa",
 
   closePanel: "Cerrar el panel",
   loading: "Cargando…",

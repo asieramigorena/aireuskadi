@@ -88,6 +88,10 @@ export function buildLayers(
   layers.push(
     new HexagonLayer<Point>({
       id: "hexagons",
+      // Counted on the processor: on the graphics card deck.gl fills a whole grid over the country,
+      // and with the small hexagons of a close zoom that is hundreds of thousands of cells for each
+      // frame (the map froze on the phones). Here only the hexagons that have a facility are made.
+      gpuAggregation: false,
       data: points,
       getPosition: (point) => [point[0], point[1]],
       getElevationWeight: (point) => point[2],

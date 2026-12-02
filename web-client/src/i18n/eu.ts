@@ -44,6 +44,7 @@ export const eu: Texts = {
   hour: (day, month, time) => `${month} ${day}, ${time} UTC`,
   day: (day, month, year) => `${year} ${month} ${day}`,
   updatedOn: (day) => `Azken eguneratzea: ${day}.`,
+  recentre: "Mapa erdiratu",
 
   closePanel: "Itxi panela",
   loading: "Kargatzen…",

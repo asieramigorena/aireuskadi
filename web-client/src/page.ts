@@ -30,6 +30,9 @@ export function applyPageTexts(
   label("panel", words.panelLabel);
   // What the map is, for whoever cannot see it.
   label("map", view === "emissions" ? words.mapLabelEmissions : words.mapLabelAir);
+  byId("recentre").textContent = words.recentre;
+  // Also shown when a finger or the pointer rests on it: on a very narrow phone it is only a sign.
+  byId("recentre").title = words.recentre;
 
   // The way in to the accounts: a plain link to the login page (/user, with the sign-up), which the
   // auth service makes, in the language of the map. Someone logged in sees their name: the same

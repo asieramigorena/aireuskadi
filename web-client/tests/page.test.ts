@@ -15,7 +15,8 @@ function mount() {
     <aside id="panel" aria-label="" hidden></aside>
     <p id="emissions-credit"></p>
     <p id="air-credit"></p>
-    <a id="login-link" href="/user"></a>`;
+    <a id="login-link" href="/user"></a>
+    <button id="recentre" type="button"></button>`;
 }
 
 const label = (id: string) => document.getElementById(id)?.getAttribute("aria-label");
@@ -129,5 +130,22 @@ describe("the language of the page", () => {
     expect(page).toContain(`content="${textsOf("eu").pageDescription}"`);
     expect(parseLocation("/", "").selection.lang).toBeUndefined();
     expect(parseLocation("/", "?lang=es").selection.lang).toBe("es");
+  });
+});
+
+describe("the button that puts the whole country in view again", () => {
+  test("says what it does in the language of the page", () => {
+    applyPageTexts("emissions", null, null);
+    expect(text("recentre")).toBe("Centre the map");
+    // On a very narrow phone the button is only a sign: its words are also its title.
+    expect(document.getElementById("recentre")?.title).toBe("Centre the map");
+
+    setLanguage("es");
+    applyPageTexts("emissions", null, null);
+    expect(text("recentre")).toBe("Centrar el mapa");
+
+    setLanguage("eu");
+    applyPageTexts("emissions", null, null);
+    expect(text("recentre")).toBe("Mapa erdiratu");
   });
 });
