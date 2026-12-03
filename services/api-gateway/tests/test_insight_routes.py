@@ -133,6 +133,19 @@ def test_a_unit_question_sends_the_facts_of_the_year_and_keeps_the_answer(
     assert (station["recent"], station["readings"][0]["pollutant"]) == (True, "NO2")
 
 
+def test_the_ratio_question_about_a_unit_sends_its_facts(ask, emissions, air_quality, insight):
+    # With a card open, "what is 1.25 times the guideline" is about the figures of that place.
+    emissions.respond(body=json.dumps(CARD).encode())
+    air_quality.respond(body=json.dumps(STATIONS).encode())
+
+    response = ask.get(UNIT.replace("question=summary", "question=who_ratio"))
+
+    assert response.status_code == 200
+    body = sent(insight)
+    assert body["question"] == "who_ratio"
+    assert body["facts"]["stations"]
+
+
 def test_only_the_text_and_the_model_reach_the_browser_and_the_cache(
     ask, emissions, air_quality, insight, redis
 ):

@@ -22,7 +22,7 @@ from api_gateway.routes import UNIT_CODE, ask, compose_card, json_or_none
 router = APIRouter()
 
 # Bump the version by hand when the prompt changes: the old texts are then not served any more.
-INSIGHT_PREFIX = "aireuskadi:insight:v1:"
+INSIGHT_PREFIX = "aireuskadi:insight:v2:"
 UNIT_SECONDS = 7 * 24 * 3600
 GENERAL_SECONDS = 30 * 24 * 3600
 NOT_AVAILABLE = "The text is not available right now."
@@ -174,14 +174,15 @@ async def llm_headers(request: Request, provider: str, model: str, key: str) -> 
 async def unit_insight(
     request: Request,
     code: Annotated[str, Path(pattern=UNIT_CODE)],
-    question: Literal["summary", "meaning"],
+    question: Literal["summary", "meaning", "who_ratio", "density"],
     lang: Language,
     year: Annotated[int, Query(ge=1, le=9999)],
     provider: Provider,
     model: Model,
     x_llm_key: LlmKey,
 ):
-    """A question about one unit: the text is about its card in the year of the map."""
+    """A question about one unit: the text is about its card in the year of the map (the ratio
+    and the density too, when they are asked with the card open)."""
     llm = await llm_headers(request, provider, model, x_llm_key)
     if llm is None:
         return problem(HTTPStatus.UNAUTHORIZED, NOT_LOGGED_IN)
