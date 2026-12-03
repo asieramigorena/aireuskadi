@@ -81,7 +81,7 @@ def create_app(llm: Llm, *, per_hour: int = 30, clock=time.monotonic) -> FastAPI
             return problem(HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY)
 
         start = time.monotonic()
-        rules = system_prompt(question.question, question.lang)
+        rules = system_prompt(question.question, question.lang, question.facts)
         text, refusal, provider_status = None, None, None
         try:
             text = await llm.write(rules, question.facts, x_llm_provider, x_llm_model, x_llm_key)

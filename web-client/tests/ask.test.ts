@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../src/api";
-import { renderAsk, questionsOf, type AskFn, type ModelsFn } from "../src/ask";
+import { askFor, renderAsk, questionsOf, type AskFn, type ModelsFn } from "../src/ask";
+import type { createApi } from "../src/api";
 import { setLanguage, texts } from "../src/i18n";
 import type { UnitCard } from "../src/types";
 
@@ -237,5 +238,23 @@ describe("when the models are asked", () => {
     vi.useRealTimers();
 
     expect(listed.at(-1)).toBe("gsk-other-2");
+  });
+});
+
+describe("where a question is sent", () => {
+  test("the ratio is about the open unit, and general when no unit is open; the summary always about the unit", async () => {
+    const api = { insight: vi.fn(async () => ({ text: "a", model: "m" })), generalInsight: vi.fn(async () => ({ text: "b", model: "m" })) };
+    const llm = { provider: "groq", model: "m", key: "k" };
+    const asking = api as unknown as ReturnType<typeof createApi>;
+
+    await askFor(asking, "48020", "who_ratio", "es", 2023, llm);
+    await askFor(asking, "", "who_ratio", "es", 2023, llm);
+
+    expect(api.insight).toHaveBeenCalledWith("48020", "who_ratio", "es", 2023, llm);
+    expect(api.generalInsight).toHaveBeenCalledWith("who_ratio", "es", llm);
+    expect(api.generalInsight).toHaveBeenCalledTimes(1);
+
+    await askFor(asking, "48020", "summary", "es", 2023, llm);
+    expect(api.insight).toHaveBeenLastCalledWith("48020", "summary", "es", 2023, llm);
   });
 });
