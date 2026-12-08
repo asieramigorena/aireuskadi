@@ -82,6 +82,58 @@ key stays in the tab and is never kept.
 
 To stop it all: `docker compose --profile '*' down` (add `-v` to delete the data too).
 
+## Try the API (local only)
+
+The browser and any client only talk to the gateway. Locally it also serves the whole
+OpenAPI 3 description, which is never published on the public site:
+
+- Swagger UI: <http://127.0.0.1:8080/docs>
+- OpenAPI JSON: <http://127.0.0.1:8080/openapi.json>
+- Health: <http://127.0.0.1:8080/health>
+
+A few calls (once the data is loaded, see above):
+
+    curl -s http://127.0.0.1:8080/api/v1/pollutants
+    curl -s http://127.0.0.1:8080/api/v1/facilities/years
+    curl -s "http://127.0.0.1:8080/api/v1/units?level=municipality&pollutant=NOX&year=2023"
+    curl -s http://127.0.0.1:8080/api/v1/units/48020          # one municipality (INE code)
+    curl -s http://127.0.0.1:8080/api/v1/stations/latest
+
+Most of the API is public on purpose. Only the questions to the language model
+(`/api/v1/units/{code}/insight`, `/api/v1/insights/{topic}`, `/api/v1/llm/models`) need a
+login: without it they answer `401 Log in to ask.` The admin panel (`/admin`) sends you to
+the login without a session, and answers 404 to an account that is not an admin.
+
+The login is a JWT (HS256, signed with `JWT_SECRET`) that auth-service puts in an
+HttpOnly cookie, not in an `Authorization` header, so Swagger shows no "Authorize"
+button. To try a protected route, log in at <http://127.0.0.1:8080/user> in the same
+browser and call it from `/docs`: the cookie goes with it. These routes also take your
+own LLM key in the `X-LLM-Key` header (Swagger asks for it). The token can be seen in the
+browser's developer tools (Application › Cookies in Chrome, Storage › Cookies in Firefox).
+
+## Services
+
+| Service | Language | Role |
+| --- | --- | --- |
+| api-gateway | Python, FastAPI | Only entry: web page, /api/v1, cache, rate limit |
+| emissions-service | Python, FastAPI | Municipalities, facilities, inventory |
+| air-quality-service | Node.js, TypeScript, Fastify | Stations and measurements |
+| auth-service | Python, FastAPI | Login, sign-up, admin panel (JWT in a cookie) |
+| insight-service | Python, FastAPI, LangChain | Questions to the language model |
+| ingestion-worker / scheduler | Python | Loads the open data |
+| web-client | TypeScript, Vite, deck.gl | The map page, served by the gateway |
+| postgres (PostGIS), redis | | Data, cache and logouts |
+| loki, alloy, prometheus, grafana | | Logs and metrics |
+
+## Tests
+
+    uv sync --all-packages && uv run --env-file .env pytest -q   # Python
+    cd services/air-quality-service && npm ci && npm test        # Node.js service
+    cd web-client && npm ci && npm test                          # web page
+
+The tests that use the database run only with `DATABASE_URL` set (the database up);
+without it they are skipped.
+
 ## Credits
 
 The data is open and published under
