@@ -59,10 +59,8 @@ def change_admin(request: Request, user_id: int, is_admin: Annotated[str, Form()
     # Logged only if it really changed (the account may have been deleted a moment before).
     if not accounts.set_admin(user_id, is_admin == "true"):
         return problem(HTTPStatus.NOT_FOUND, "There is no such account.")
-    logger.info(
-        "admin changed",
-        extra={"by": admin.username, "user": user.username, "is_admin": is_admin == "true"},
-    )
+    # No names in the log: nothing that says who someone is.
+    logger.info("admin changed", extra={"is_admin": is_admin == "true"})
     return redirect(with_language("/admin", request))
 
 
