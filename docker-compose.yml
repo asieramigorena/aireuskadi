@@ -354,6 +354,10 @@ services:
       # It lives at /grafana/ of the site, behind the gateway.
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # The gateway sends the requests to grafana:3000, so Grafana's check against requests of other
+      # sites ("origin not allowed") would refuse those of the site itself: it is told the site (only the host
+      # name: Grafana compares it without the scheme and the port).
+      GF_SECURITY_CSRF_TRUSTED_ORIGINS: "localhost 127.0.0.1"
       # Auth proxy: no login of its own; it trusts the name that the gateway puts in X-WEBAUTH-USER
       # and makes the user the first time.
       GF_AUTH_PROXY_ENABLED: "true"
