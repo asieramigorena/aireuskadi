@@ -27,7 +27,7 @@
       "id": 1,
       "type": "stat",
       "title": "Requests",
-      "description": "Requests to the gateway in the selected time range.",
+      "description": "Requests to the site in the selected time range (not counting Grafana itself).",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -45,7 +45,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" [$__range]))",
+          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" [$__range]))",
           "queryType": "instant",
           "refId": "A"
         }
@@ -56,7 +56,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "text",
                 "value": null
               }
             ]
@@ -74,7 +74,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -101,7 +101,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | status=404 [$__range]))",
+          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | status=404 [$__range]))",
           "queryType": "instant",
           "refId": "A"
         }
@@ -112,7 +112,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "orange",
+                "color": "text",
                 "value": null
               }
             ]
@@ -130,7 +130,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -157,7 +157,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | status=429 [$__range]))",
+          "expr": "sum(count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | status=429 [$__range]))",
           "queryType": "instant",
           "refId": "A"
         }
@@ -168,8 +168,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "orange",
+                "color": "green",
                 "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
               }
             ]
           },
@@ -186,7 +190,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -224,8 +228,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           },
@@ -242,14 +250,14 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
       }
     },
     {
       "id": 5,
-      "type": "bargauge",
+      "type": "table",
       "title": "Requests by country",
       "description": "The country that Cloudflare gives (XX unknown, T1 Tor). Only the country is logged, never the address. Empty on this machine: there is no Cloudflare.",
       "datasource": {
@@ -269,44 +277,100 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (country) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | country!=\"\" [$__range]))",
+          "expr": "sum by (country) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | country!=\"\" [$__range]))",
           "queryType": "instant",
-          "refId": "A",
-          "legendFormat": "{{country}}"
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "decimals": 0,
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
               {
-                "color": "blue",
-                "value": null
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
-          },
-          "decimals": 0,
-          "min": 0
-        },
-        "overrides": []
+          }
+        ]
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
         },
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "showUnfilled": true
-      }
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "country": 0,
+              "Value": 1,
+              "Value #A": 1
+            },
+            "renameByName": {
+              "country": "Country",
+              "Value": "Requests",
+              "Value #A": "Requests"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Requests",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": 6,
-      "type": "bargauge",
+      "type": "table",
       "title": "Paths that do not exist, most asked",
       "description": "The 10 paths with most 404 answers.",
       "datasource": {
@@ -326,40 +390,96 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | status=404 [$__range])))",
+          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | status=404 [$__range])))",
           "queryType": "instant",
-          "refId": "A",
-          "legendFormat": "{{path}}"
+          "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "decimals": 0,
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
               {
-                "color": "blue",
-                "value": null
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
               }
             ]
-          },
-          "decimals": 0,
-          "min": 0
-        },
-        "overrides": []
+          }
+        ]
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
         },
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "showUnfilled": true
-      }
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "path": 0,
+              "Value": 1,
+              "Value #A": 1
+            },
+            "renameByName": {
+              "path": "Path",
+              "Value": "Requests",
+              "Value #A": "Requests"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Requests",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": 7,
@@ -383,7 +503,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | status=~\"401|403\" [$__interval])))",
+          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | status=~\"401|403\" [$__interval])))",
           "queryType": "range",
           "refId": "A",
           "legendFormat": "{{path}}"
@@ -393,10 +513,12 @@
         "defaults": {
           "custom": {
             "drawStyle": "bars",
-            "fillOpacity": 60,
+            "fillOpacity": 80,
             "stacking": {
               "mode": "normal"
-            }
+            },
+            "lineWidth": 1,
+            "barAlignment": 0
           },
           "decimals": 0,
           "min": 0
@@ -411,7 +533,8 @@
         "tooltip": {
           "mode": "multi"
         }
-      }
+      },
+      "interval": "10m"
     },
     {
       "id": 8,
@@ -435,7 +558,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | status=422 [$__interval])))",
+          "expr": "topk(10, sum by (path) (count_over_time({service=\"api-gateway\"} | json | __error__=\"\" | message=\"request\" | path!~\"/grafana/.*\" | status=422 [$__interval])))",
           "queryType": "range",
           "refId": "A",
           "legendFormat": "{{path}}"
@@ -445,10 +568,12 @@
         "defaults": {
           "custom": {
             "drawStyle": "bars",
-            "fillOpacity": 60,
+            "fillOpacity": 80,
             "stacking": {
               "mode": "normal"
-            }
+            },
+            "lineWidth": 1,
+            "barAlignment": 0
           },
           "decimals": 0,
           "min": 0
@@ -463,7 +588,8 @@
         "tooltip": {
           "mode": "multi"
         }
-      }
+      },
+      "interval": "10m"
     },
     {
       "id": 9,
@@ -497,10 +623,12 @@
         "defaults": {
           "custom": {
             "drawStyle": "bars",
-            "fillOpacity": 60,
+            "fillOpacity": 80,
             "stacking": {
               "mode": "normal"
-            }
+            },
+            "lineWidth": 1,
+            "barAlignment": 0
           },
           "decimals": 0,
           "min": 0
@@ -515,7 +643,8 @@
         "tooltip": {
           "mode": "multi"
         }
-      }
+      },
+      "interval": "10m"
     },
     {
       "id": 10,
