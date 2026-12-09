@@ -29,6 +29,9 @@ schema_config:
 limits_config:
   # Logs older than this are deleted, so the disk of the VM does not fill up.
   retention_period: 168h
+  # A scan of bots asks for thousands of different paths, and a panel that groups by path (and then
+  # keeps the 10 most asked, topk) counts all of them first: 500, the default, was not enough.
+  max_query_series: 10000
 
 compactor:
   working_directory: /loki/compactor
