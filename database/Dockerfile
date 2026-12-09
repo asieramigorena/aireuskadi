@@ -2,7 +2,7 @@
 # already configures and which publishes PostGIS for both amd64 and arm64.
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-17-postgis-3 \
