@@ -244,7 +244,7 @@ services:
   # publishes no port. The route (the domain -> http://api-gateway:8000) is set in the panel of
   # Cloudflare; the token of the tunnel is the secret aireuskadi-cloudflare-token of the Vault.
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     mem_limit: 256m
     memswap_limit: 256m
     command: [tunnel, --no-autoupdate, run]
@@ -272,7 +272,7 @@ services:
   # file names it.
   loki:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
