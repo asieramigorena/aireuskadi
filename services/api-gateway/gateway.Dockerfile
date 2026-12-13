@@ -6,7 +6,7 @@
 # Stage 1: compile the web page (tsc checks the types, Vite makes web-client/dist).
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
 WORKDIR /web
 COPY web-client/package.json web-client/package-lock.json ./
 RUN npm ci
@@ -16,7 +16,7 @@ RUN npm run build
 # Stage 2: the gateway, which serves that page and the API. Node is not in this image.
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # uv by its digest too: it goes into every image. Security fix by Claude (audit 2026-11-26).
 COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
