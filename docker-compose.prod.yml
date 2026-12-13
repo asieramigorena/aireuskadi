@@ -164,7 +164,7 @@ services:
   # Security fix by Claude (audit 2026-11-26).
   logouts:
     <<: *application
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "16mb", "--maxmemory-policy", "noeviction"]
     networks: [logouts]
     healthcheck:
@@ -179,7 +179,7 @@ services:
   redis:
     <<: *application
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     networks: [cache]
     healthcheck:
@@ -244,7 +244,7 @@ services:
   # publishes no port. The route (the domain -> http://api-gateway:8000) is set in the panel of
   # Cloudflare; the token of the tunnel is the secret aireuskadi-cloudflare-token of the Vault.
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     mem_limit: 256m
     memswap_limit: 256m
     command: [tunnel, --no-autoupdate, run]
@@ -272,7 +272,7 @@ services:
   # file names it.
   loki:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
@@ -310,7 +310,7 @@ services:
 
   alloy:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-28).
     cap_drop: [NET_RAW]
@@ -342,7 +342,7 @@ services:
   grafana:
     # 12.4, by digest: 12.0 has known CVEs (CVE-2025-4123, -6023, -6197) and no more fixes.
     # Security fix by Claude (audit 2026-11-26).
-    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
