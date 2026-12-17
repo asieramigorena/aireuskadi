@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_VIEW, MAX_ZOOM, MIN_ZOOM, fitView } from "../src/view";
+import { DEFAULT_VIEW, MAX_ZOOM, MIN_ZOOM, fitView, keepInView } from "../src/view";
 
 describe("fitView: the first view shows the whole Basque Country in whatever size the screen is", () => {
   test("on a laptop it is about the zoom that was chosen by eye", () => {
@@ -49,5 +49,23 @@ describe("fitView: the first view shows the whole Basque Country in whatever siz
       const view = fitView(w, h);
       for (const value of Object.values(view)) expect(Number.isFinite(value)).toBe(true);
     }
+  });
+});
+
+describe("the map cannot be dragged away from the Basque Country", () => {
+  test("a centre that was dragged far away comes back to the edge of the country", () => {
+    const view = { ...DEFAULT_VIEW, longitude: 5, latitude: 30, zoom: 10 };
+
+    const kept = keepInView(view);
+
+    expect(kept.longitude).toBeCloseTo(-1.72);
+    expect(kept.latitude).toBeCloseTo(42.45);
+    expect({ ...kept, longitude: 0, latitude: 0 }).toEqual({ ...view, longitude: 0, latitude: 0 });
+  });
+
+  test("a centre inside the country is left where it is", () => {
+    const view = { ...DEFAULT_VIEW, longitude: -2.9, latitude: 43.26 };
+
+    expect(keepInView(view)).toEqual(view);
   });
 });

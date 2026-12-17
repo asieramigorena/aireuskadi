@@ -11,6 +11,7 @@ gateway.
 """
 
 import ipaddress
+import re
 import time
 from collections.abc import Callable
 from http import HTTPStatus
@@ -27,6 +28,8 @@ LIMITED_PATHS = ("/api/", "/admin", "/user")
 # one query per panel, and each request asks the auth service who the cookie is.
 GRAFANA_PATH = "/grafana"
 GRAFANA_TIMES = 5
+# A country of Cloudflare: two capital letters or digits (T1 is Tor). Anything else is not logged.
+COUNTRY = re.compile(r"[A-Z0-9]{2}")
 
 
 class RateLimit:
@@ -60,15 +63,27 @@ def in_network(address: str, network: str) -> bool:
         return False
 
 
+def from_the_tunnels(request: Request) -> bool:
+    """Whether the request came through the network of the tunnels (TUNNEL_NETWORK, main.py), whose
+    headers are believed: any other container could write them. Without that network (this
+    machine, the tests) they always are. Security fix by Claude (audit 2026-11-26)."""
+    peer = request.client.host if request.client else ""
+    tunnels = request.app.state.tunnel_network
+    return tunnels is None or in_network(peer, tunnels)
+
+
+def country_of(request: Request) -> str | None:
+    """The country that Cloudflare gives (CF-IPCountry: ES, FR, XX unknown, T1 Tor), for the security
+    dashboard; never the address. None if it did not come through the tunnels or is not a code."""
+    country = request.headers.get("cf-ipcountry", "")
+    return country if from_the_tunnels(request) and COUNTRY.fullmatch(country) else None
+
+
 def person_of(request: Request) -> str:
     """The address of the client: the last one of X-Forwarded-For, or the one of the connection.
     The header can come more than once; it is read as one list, like the tunnel reads it."""
     peer = request.client.host if request.client else ""
-    # The header is believed only from the network of the tunnels (TUNNEL_NETWORK, main.py): any
-    # other container could write it. Without that network (this machine, the tests) it always is.
-    # Security fix by Claude (audit 2026-11-26).
-    tunnels = request.app.state.tunnel_network
-    if tunnels is not None and not in_network(peer, tunnels):
+    if not from_the_tunnels(request):
         return peer
     # Security fix by Claude (audit 2026-11-26): the last address, and IPv6 by its network /64.
     forwarded = ",".join(request.headers.getlist("x-forwarded-for"))

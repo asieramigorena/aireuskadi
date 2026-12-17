@@ -155,8 +155,9 @@ export interface Insight {
   text: string;
 }
 
-/** The questions about one unit; the others (who_ratio, density, pollutant:<CODE>) are general. */
-export type UnitQuestion = "summary" | "meaning";
+/** The questions about one unit: the ratio and the density are about it when it is open, and
+ * general otherwise; pollutant:<CODE> is always general. */
+export type UnitQuestion = "summary" | "meaning" | "who_ratio" | "density";
 
 /** What the person chose to ask with: a provider of the list, a model, and their own key. */
 export interface LlmChoice {

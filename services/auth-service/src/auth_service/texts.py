@@ -72,7 +72,7 @@ TEXTS = {
     "eu": {
         "account": "Zure kontua",
         "logged_in_as": "Saioa hasi duzu honela:",
-        "account_uses": "Horrekin hizkuntza-eredu bati galdetu diezaiokezu udalerri bati buruz, mapako bere paneletik, zure gakoarekin.",
+        "account_uses": "Horrekin hizkuntza-eredu bati galdetu diezaiokezu udalerri bati buruz, mapako bere paneletik, zure token bidez.",
         "account_admin": "Horrekin hizkuntza-eredu bati galdetu diezaiokezu udalerri bati buruz mapatik, eta kontuak eta Grafana ikusi zure panelean.",
         "sign_up": "Kontua sortu",
         "no_account": "Ez duzu konturik? Sortu bat",

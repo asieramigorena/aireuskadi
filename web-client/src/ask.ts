@@ -33,6 +33,8 @@ const choice: LlmChoice = { provider: PROVIDERS[0].id, model: PROVIDERS[0].model
 let models: string[] = [];
 
 const UNIT_QUESTIONS: readonly string[] = ["summary", "meaning"];
+// Asked with a unit open, these are about its figures; without one, they are general.
+const PLACE_QUESTIONS: readonly string[] = ["who_ratio", "density"];
 
 /** A question of the list; `needsUnit`: it is about one unit, so it waits until one is open. */
 interface QuestionItem {
@@ -41,7 +43,8 @@ interface QuestionItem {
   needsUnit: boolean;
 }
 
-/** The questions of the box: the two about a unit (they need one open), the two general ones, and
+/** The questions of the box: the two about a unit (they need one open), the ratio and the density
+ * (about the unit if one is open, general if not), and
  * "what is ...?" for the pollutant of the map and, with a unit open, for every pollutant that its
  * stations measure, once each, in the order of their names. Not every pollutant of the emissions: a
  * big municipality declares 30 or 40. */
@@ -68,8 +71,9 @@ export function questionsOf(card: UnitCard | null, year: number, mapPollutant: s
   ];
 }
 
-/** Sends a question to its route: the ones about the unit with its code and the year of the map, the
- * general ones only with the language (their text is the same for every unit). */
+/** Sends a question to its route: the ones about the unit with its code and the year of the map (the
+ * ratio and the density too when a unit is open), the general ones only with the language (their
+ * text is the same for every unit). */
 export function askFor(
   api: ReturnType<typeof createApi>,
   code: string,
@@ -78,7 +82,8 @@ export function askFor(
   year: number,
   llm: LlmChoice,
 ): Promise<Insight> {
-  return UNIT_QUESTIONS.includes(question)
+  const aboutUnit = UNIT_QUESTIONS.includes(question) || (code !== "" && PLACE_QUESTIONS.includes(question));
+  return aboutUnit
     ? api.insight(code, question as UnitQuestion, lang, year, llm)
     : api.generalInsight(question, lang, llm);
 }

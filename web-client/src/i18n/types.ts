@@ -58,6 +58,8 @@ export interface Texts {
   /** The date of the last update of the data, which the legal notice of Open Data Euskadi asks
    * to mention with them. */
   updatedOn: (day: string) => string;
+  /** The button that puts the whole country in view again. */
+  recentre: string;
 
   // The panel of a unit.
   closePanel: string;

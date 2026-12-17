@@ -39,6 +39,14 @@ describe("buildLayers", () => {
     expect(hexagons.pickable).toBe(false);
   });
 
+  test("the hexagons are counted on the processor, so that a close zoom does not freeze the phone", () => {
+    // On the graphics card deck.gl fills a whole grid over the country: with the small hexagons of a
+    // close zoom it is hundreds of thousands of cells for each frame, and the map stopped moving.
+    const [, hexagons] = buildLayers(POINTS, UNITS, vi.fn()).map(propsOf);
+
+    expect(hexagons.gpuAggregation).toBe(false);
+  });
+
   test("the hexagons are 3D columns of the sum of the kilograms of the facilities in each one", () => {
     const [, hexagons] = buildLayers(POINTS, UNITS, vi.fn()).map(propsOf);
 

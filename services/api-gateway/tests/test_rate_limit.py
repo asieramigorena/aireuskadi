@@ -1,6 +1,8 @@
 """The limit of requests: so many per minute and per person. The person is the last address of
 X-Forwarded-For, the one that the tunnel adds, or, without the tunnel, the one of the connection."""
 
+import logging
+
 import pytest
 from api_gateway.main import create_app
 from api_gateway.rate_limit import RateLimit
@@ -166,3 +168,26 @@ def test_from_the_network_of_the_tunnels_the_header_is_believed(upstreams, web_d
 
         assert ask(client, ip="203.0.113.7").status_code == 429
         assert ask(client, ip="203.0.113.8").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "peer, header, logged",
+    [
+        ("10.89.1.3", "ES", "ES"),  # through the tunnels
+        ("10.89.1.3", "ES\nfake line", None),  # not a country code
+        ("10.89.2.5", "ES", None),  # another container could write it
+        ("10.89.1.3", None, None),  # no header (this machine: there is no Cloudflare)
+    ],
+)
+def test_the_country_of_cloudflare_is_logged_only_from_the_tunnels(
+    upstreams, web_dir, clock, caplog, peer, header, logged
+):
+    # Only the country: never the address.
+    with (
+        gateway_behind(upstreams, web_dir, clock, peer) as client,
+        caplog.at_level(logging.INFO, logger="api_gateway.access"),
+    ):
+        client.get("/api/v1/pollutants", headers={"CF-IPCountry": header} if header else {})
+
+    (record,) = [r for r in caplog.records if r.name == "api_gateway.access"]
+    assert record.country == logged

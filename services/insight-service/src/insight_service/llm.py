@@ -14,6 +14,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 
+from insight_service.prompts import NO_FACTS
+
 MAX_CHARACTERS = 1500
 # At most this many names of models from a provider (some list hundreds).
 MAX_MODELS = 500
@@ -82,7 +84,10 @@ class Llm:
         try:
             chain = PROMPT | self.chat_model(provider, model, key) | StrOutputParser()
             text = await chain.ainvoke(
-                {"rules": rules, "facts": json.dumps(facts, ensure_ascii=False)}
+                {
+                    "rules": rules,
+                    "facts": json.dumps(facts, ensure_ascii=False) if facts else NO_FACTS,
+                }
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError) as error:
             raise KeyRefused("the key was not accepted", error.status_code) from None

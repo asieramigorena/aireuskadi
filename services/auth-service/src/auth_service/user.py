@@ -86,7 +86,8 @@ def login(request: Request, username: Annotated[str, Form()], password: Annotate
         return redirect(with_language("/user?error=1", request))
 
     failures.forget(who)
-    logger.info("login ok", extra={"username": user.username})
+    # No name in the log: nothing that says who someone is.
+    logger.info("login ok")
     # An admin goes to the panel; anyone else back to the map.
     return logged_in(request, user, "/admin" if user.is_admin else "/")
 
@@ -116,7 +117,7 @@ def signup(
         page = signup_page(request, refused=True)
         page.status_code = HTTPStatus.BAD_REQUEST
         return page
-    logger.info("sign-up", extra={"username": user.username})
+    logger.info("sign-up")
     return logged_in(request, user, "/")
 
 

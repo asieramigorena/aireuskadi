@@ -326,6 +326,8 @@ function drawControls(state: State, wanted: Language) {
   renderLanguages(element("languages"), wanted, state.selection, unit, go, chosenStation);
 }
 
+element("recentre").addEventListener("click", () => map.recentre());
+
 // The panel changes place when the screen turns or changes size.
 window.addEventListener("resize", fitMapToPanel);
 const router = createRouter(window, onState);

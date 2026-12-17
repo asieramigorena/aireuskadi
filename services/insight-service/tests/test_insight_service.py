@@ -218,3 +218,25 @@ def test_each_account_can_ask_for_the_models_so_many_times_an_hour(model):
     assert statuses == [200, 200, 429]
     # Another account, and the questions of the same account, are counted apart.
     assert (other, question) == (200, 200)
+
+
+def test_a_general_question_says_so_instead_of_sending_empty_facts(model):
+    # An empty "{}" made the model answer that it had no data of the Basque Country.
+    general = {"question": "who_ratio", "lang": "en", "facts": {}}
+    client_for(model).post("/insight", json=general, headers=headers())
+
+    body = json.loads(model.requests[0].content)
+    system, human = (message["content"] for message in body["messages"])
+    assert human != "{}"
+    assert "general question" in human
+    assert "this place" not in system
+    assert "No place is involved" in system
+
+
+def test_a_ratio_question_with_the_facts_of_a_place_explains_its_figures(model):
+    place = {"question": "who_ratio", "lang": "en", "facts": {"name": "Barakaldo"}}
+    client_for(model).post("/insight", json=place, headers=headers())
+
+    body = json.loads(model.requests[0].content)
+    assert "this place" in body["messages"][0]["content"]
+    assert json.loads(body["messages"][1]["content"]) == {"name": "Barakaldo"}

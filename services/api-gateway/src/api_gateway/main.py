@@ -18,7 +18,7 @@ from api_gateway import insight as insight_routes
 from api_gateway.cache import Cache
 from api_gateway.insight import INSIGHT_PREFIX
 from api_gateway.openapi import install_docs
-from api_gateway.rate_limit import RateLimit, install_rate_limit
+from api_gateway.rate_limit import RateLimit, country_of, install_rate_limit
 from api_gateway.web import web_router
 
 PREFIX = "/api/v1"
@@ -97,7 +97,13 @@ def create_app(
     if rate_limit:
         install_rate_limit(app, rate_limit)
     # The checks of the compose come every few seconds: they are only in the log at DEBUG.
-    install_request_log(app, "api_gateway.access", quiet_paths=(routes.HEALTH_PATH,))
+    # The country of each request (never its address), for the security dashboard.
+    install_request_log(
+        app,
+        "api_gateway.access",
+        quiet_paths=(routes.HEALTH_PATH,),
+        fields=lambda request: {"country": country_of(request)},
+    )
     app.include_router(routes.health)
     app.include_router(routes.router, prefix=PREFIX)
     if insight:

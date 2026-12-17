@@ -570,6 +570,49 @@ body {
   font-size: 0.85rem;
 }
 
+/* Back to the whole country: on the sea, just above the closed box of the questions. */
+.recentre {
+  position: absolute;
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--ask-closed) + 1.4rem);
+  z-index: 1;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--sea-line);
+  border-radius: 999px;
+  background: var(--sea);
+  color: var(--text-on-sea);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.recentre:hover {
+  border-color: var(--muted-on-sea);
+}
+
+/* On a very narrow phone the legend and a button with words do not fit side by side: the button
+ * is a round one with a sign. Its words stay in it, for whoever does not see the screen. */
+@media (max-width: 24rem) {
+  .recentre {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .recentre::before {
+    /* The sign is only seen: a screen reader says the words of the button and not "bullseye". */
+    content: "◎" / "";
+    font-size: 1.3rem;
+  }
+}
+
+/* With the panel open the button would cover it (at the side) or be under it (the sheet of a
+ * phone): it waits for the panel to close. */
+#panel:not([hidden]) ~ .recentre {
+  display: none;
+}
+
 /* The questions to a language model: a small box in the bottom right corner, always there. It opens
  * and closes from its title line. Next to the panel when the panel is open on the right. */
 .ask-box {
@@ -581,6 +624,8 @@ body {
   max-height: 60%;
   box-sizing: border-box;
   overflow-y: auto;
+  /* A field reached with the keyboard is scrolled below the title, which stays at the top. */
+  scroll-padding-top: 3rem;
   background: var(--paper);
   color: var(--ink);
   border-radius: 6px;
@@ -588,10 +633,10 @@ body {
   font-size: 0.9rem;
 }
 
-/* Next to the panel, and above the credits, which then reach that far. */
+/* Next to the open panel it goes above the credits (three lines with the date of the update). */
 #panel:not([hidden]) ~ .ask-box {
   right: calc(var(--right) + var(--panel-width) + var(--gap));
-  bottom: calc(var(--bottom) + 2.8rem);
+  bottom: calc(var(--bottom) + 3.4rem);
 }
 
 .ask-box a {
@@ -611,8 +656,25 @@ body {
   padding: 0 0.8rem 0.8rem;
 }
 
+/* Open, the title stays at the top of the box while its form is scrolled: it is the way to close
+ * it, and on a phone a long form took it out of sight. The × says so. */
 .ask-box details[open] summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0 -0.8rem 0.4rem;
+  background: var(--paper);
+}
+
+.ask-box summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.ask-box details[open] summary::after {
+  content: "×" / "";
+  float: right;
+  font-size: 1.2rem;
+  line-height: 1;
 }
 
 .ask-box .about {
@@ -654,6 +716,10 @@ body {
 
 /* A finger needs more room than a pointer. */
 @media (pointer: coarse) {
+  .recentre {
+    min-height: 2.75rem;
+  }
+
   #panel .trend a.sectors {
     min-height: 2.75rem;
     display: inline-flex;
@@ -724,28 +790,19 @@ body {
 /* A narrow screen (a phone, a tablet upright): the panel is a sheet from the bottom, the credits
  * go under it across the whole width, and the legend gives way while the sheet is open. */
 @media (max-width: 52rem) {
-  /* The legend goes above the box of the questions, which is in the corner below it. */
+  /* The credits take three lines on a phone (the source, the date of its last update and the
+   * boundaries): the box of the questions, the button and the legend go above them, in that order. */
   .legend {
-    bottom: calc(var(--bottom) + 1.9rem + var(--ask-closed));
-  }
-
-  /* The credits of the map of the air quality are longer (three lines on a phone), so the legend
-   * and the box of the questions of that map go higher. main.ts puts the class `air-view` in #app. */
-  .air-view .legend {
     bottom: calc(var(--bottom) + 3.4rem + var(--ask-closed));
   }
 
-  .air-view .ask-box {
-    bottom: calc(var(--bottom) + 3.4rem);
+  .recentre {
+    bottom: calc(var(--bottom) + 3.4rem + var(--ask-closed) + 1.4rem);
   }
 
   /* Closed, the box of the questions is as wide as its title, not as the screen. */
   .ask-box:not(:has(details[open])) {
     width: auto;
-  }
-
-  .air-view #panel {
-    bottom: calc(max(0.4rem, env(safe-area-inset-bottom)) + 3.7rem);
   }
 
   .credits {
@@ -761,7 +818,7 @@ body {
     top: auto;
     left: var(--left);
     right: var(--right);
-    bottom: calc(max(0.4rem, env(safe-area-inset-bottom)) + 2.3rem);
+    bottom: calc(max(0.4rem, env(safe-area-inset-bottom)) + 3.7rem);
     width: auto;
     max-height: 45%;
     --panel-pad-top: 1rem;
@@ -773,21 +830,17 @@ body {
     display: none;
   }
 
-  /* The box of the questions goes above the sheet while it is open. */
+  /* The box of the questions goes above the credits, and above the sheet while it is open. */
   .ask-box {
-    bottom: calc(var(--bottom) + 1.9rem);
+    bottom: calc(var(--bottom) + 3.4rem);
     max-height: 50%;
   }
 
+  /* Above the open sheet (and the home bar of some phones), and never up over the header. */
   #panel:not([hidden]) ~ .ask-box {
     right: var(--right);
-    bottom: calc(45% + 3rem);
-    max-height: 40%;
-  }
-
-  /* The sheet of the air quality is higher (see .air-view #panel): the box too. */
-  .air-view #panel:not([hidden]) ~ .ask-box {
-    bottom: calc(45% + 4.6rem);
+    bottom: calc(45% + 4.6rem + env(safe-area-inset-bottom));
+    max-height: min(40%, calc(55% - 4.6rem - 6rem - env(safe-area-inset-bottom)));
   }
 }
 
@@ -843,10 +896,18 @@ body {
     width: 12rem;
   }
 
-  /* On its side the panel is at the side: the sheet of the phone (which is raised for the credits of
-   * the air quality) does not apply, and this rule is later and as strong. */
-  .air-view #panel {
+  /* On its side the panel is at the side: the sheet of the phone (which is raised for the credits)
+   * does not apply, and this rule is later and as strong. */
+  #panel {
     bottom: var(--bottom);
+  }
+
+  /* So the box of the questions goes next to the panel, as on a wide screen, and not above a sheet
+   * that is not there (it was a sliver over the panel). */
+  #panel:not([hidden]) ~ .ask-box {
+    right: calc(var(--right) + var(--panel-width) + var(--gap));
+    bottom: calc(var(--bottom) + 3.4rem);
+    max-height: 60%;
   }
 
   .legend .no-data {
