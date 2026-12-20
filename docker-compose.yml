@@ -65,7 +65,7 @@ services:
   # forgets the logouts of the last 8 hours. Its own network, with the auth service only.
   # Security fix by Claude (audit 2026-11-26).
   logouts:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "16mb", "--maxmemory-policy", "noeviction"]
     networks: [logouts]
     healthcheck:
@@ -80,7 +80,7 @@ services:
   # questions with made-up values cannot fill the machine.
   redis:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     # Only the gateway reaches it, and it publishes no port: what is in it is served to the browser.
     networks: [cache]
@@ -282,7 +282,7 @@ services:
   # The Grafana stack (this block and observability/) was set up assisted by Claude.
   loki:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
@@ -295,7 +295,7 @@ services:
 
   prometheus:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
@@ -312,7 +312,7 @@ services:
 
   alloy:
     # Pinned by digest: the timer pulls the images again. Security fix by Claude (audit 2026-11-26).
-    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-28).
     cap_drop: [NET_RAW]
@@ -340,7 +340,7 @@ services:
   grafana:
     # 12.4, by digest: 12.0 has known CVEs (CVE-2025-4123, -6023, -6197) and no more fixes.
     # Security fix by Claude (audit 2026-11-26).
-    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     # Cannot send packets with another address (raw sockets): not even one of the gateway.
     # Security fix by Claude (audit 2026-11-26).
     cap_drop: [NET_RAW]
