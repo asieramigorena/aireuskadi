@@ -3,7 +3,7 @@
 #   docker compose build ingestion-worker
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 # uv by its digest too: it goes into every image. Security fix by Claude (audit 2026-11-26).
 COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv

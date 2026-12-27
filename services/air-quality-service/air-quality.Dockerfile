@@ -6,7 +6,7 @@
 # checked in the CI (npm run lint), not here. Only the packages that run: no compiler, no test tools.
 # The base image by its digest: a tag can be published again.
 # Security fix by Claude (audit 2026-11-26).
-FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ENV NODE_ENV=production
 WORKDIR /app
 COPY services/air-quality-service/package.json services/air-quality-service/package-lock.json ./
